@@ -6,9 +6,17 @@ import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { colors, radius, spacing } from '@/constants/theme';
 import { useSettings } from '@/context/SettingsContext';
+import { useToast } from '@/context/ToastContext';
+import { getErrorMessage } from '@/utils/errors';
 
 export default function PrivacyScreen() {
   const { t, settings, setPrivacyPreference } = useSettings();
+  const { showToast } = useToast();
+  const updatePreference = (key: keyof typeof settings.privacy, value: boolean) => {
+    void setPrivacyPreference(key, value).catch((error: unknown) =>
+      showToast(getErrorMessage(error), 'error'),
+    );
+  };
 
   return (
     <Screen>
@@ -24,19 +32,19 @@ export default function PrivacyScreen() {
           label="Share anonymous statistics"
           body="Help improve MENYESHA with anonymised usage and incident statistics."
           value={settings.privacy.shareStatistics}
-          onChange={(value) => void setPrivacyPreference('shareStatistics', value)}
+          onChange={(value) => updatePreference('shareStatistics', value)}
         />
         <ToggleRow
           label="Share precise location with officers"
           body="Officers handling your report can see the exact incident location."
           value={settings.privacy.showPreciseLocationToOfficers}
-          onChange={(value) => void setPrivacyPreference('showPreciseLocationToOfficers', value)}
+          onChange={(value) => updatePreference('showPreciseLocationToOfficers', value)}
         />
         <ToggleRow
           label="Allow profile discovery"
           body="Allow other citizens to find your profile. This is off by default."
           value={settings.privacy.allowProfileDiscovery}
-          onChange={(value) => void setPrivacyPreference('allowProfileDiscovery', value)}
+          onChange={(value) => updatePreference('allowProfileDiscovery', value)}
           last
         />
       </View>

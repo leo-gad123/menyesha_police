@@ -8,13 +8,11 @@ import * as ImagePicker from 'expo-image-picker';
 import { AppText } from '@/components/AppText';
 import { AppButton } from '@/components/Buttons';
 import { LocationPicker } from '@/components/LocationPicker';
-import { MockModeBanner } from '@/components/MockModeBanner';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import {
   getCategoryLabel,
-  getCategoryMeta,
   INCIDENT_CATEGORIES,
 } from '@/constants/categories';
 import {
@@ -41,8 +39,7 @@ import type {
 import type { ResolvedLocation } from '@/services/locationService';
 import { AppError, getErrorMessage } from '@/utils/errors';
 import { createLocalId } from '@/utils/id';
-import { getLocationDescription } from '@/utils/report';
-import { getPriorityForIncident } from '@/utils/report';
+import { getLocationDescription, getPriorityForIncident } from '@/utils/report';
 import { isValidDescription } from '@/utils/validation';
 
 export default function ReportScreen() {
@@ -58,6 +55,31 @@ export default function ReportScreen() {
   const [errors, setErrors] = useState<{ category?: string; description?: string; location?: string }>({});
   const [submitting, setSubmitting] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [availableCategories, setAvailableCategories] = useState<IncidentCategory[] | null>(null);
+  const [categoriesError, setCategoriesError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    if (!isOnline) return () => { active = false; };
+    void reportService.activeCategories()
+      .then((categories) => {
+        if (active) {
+          setAvailableCategories(categories);
+          setCategoriesError('');
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) setCategoriesError(getErrorMessage(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOnline]);
+
+  const categoryKeys = isOnline
+    ? availableCategories ?? []
+    : INCIDENT_CATEGORIES.map((item) => item.key);
+  const categoriesLoading = isOnline && availableCategories === null && !categoriesError;
 
   useEffect(() => {
     let active = true;
@@ -295,7 +317,6 @@ export default function ReportScreen() {
         onRightPress={() => router.push('/emergency')}
         rightAccessibilityLabel={t('emergency')}
       />
-      <MockModeBanner compact />
       <OfflineBanner />
 
       <View style={styles.section}>
@@ -308,8 +329,14 @@ export default function ReportScreen() {
             {errors.category}
           </AppText>
         ) : null}
+        {categoriesLoading ? <AppText variant="small">{t('loading')}</AppText> : null}
+        {categoriesError ? (
+          <AppText variant="small" color={colors.danger}>
+            {t('categoriesUnavailable')}: {categoriesError}
+          </AppText>
+        ) : null}
         <View style={styles.categoryGrid}>
-          {INCIDENT_CATEGORIES.map((item) => {
+          {INCIDENT_CATEGORIES.filter((item) => categoryKeys.includes(item.key)).map((item) => {
             const selected = item.key === category;
             return (
               <Pressable

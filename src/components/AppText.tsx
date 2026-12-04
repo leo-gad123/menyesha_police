@@ -6,7 +6,7 @@ import { colors, typography } from '@/constants/theme';
 
 type Variant = keyof typeof typography;
 
-interface AppTextProps extends Omit<ComponentProps<typeof Text>, 'style'> {
+interface AppTextProps extends Omit<ComponentProps<typeof Text>, 'style' | 'variant'> {
   variant?: Variant;
   color?: string;
   align?: TextStyle['textAlign'];

@@ -33,7 +33,7 @@ export default function SettingsScreen() {
         <SettingsRow
           icon="translate"
           label={t('language')}
-          value={language === 'rw' ? 'Kinyarwanda' : 'English'}
+          value={language === 'rw' ? 'Kinyarwanda' : language === 'sw' ? 'Kiswahili' : 'English'}
           onPress={() => router.push('/settings/language')}
         />
         <SettingsRow
@@ -70,7 +70,7 @@ export default function SettingsScreen() {
         <AppText variant="caption" style={styles.section}>
           {t('accountInformation')}
         </AppText>
-        <AppText variant="small">{user?.phone}</AppText>
+        {user?.phone ? <AppText variant="small">{user.phone}</AppText> : null}
         <AppText variant="small">{user?.email || 'No email added'}</AppText>
       </View>
     </Screen>

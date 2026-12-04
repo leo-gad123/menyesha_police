@@ -36,7 +36,7 @@ export const STATUS_META: Record<ReportStatus, StatusMeta> = {
     shortLabel: 'Received',
     color: '#0F766E',
     background: '#E1F6F3',
-    icon: 'inbox-check-outline',
+    icon: 'inbox-arrow-down-outline',
     step: 1,
     terminal: false,
   },

@@ -9,10 +9,9 @@ import {
 } from 'react';
 
 import { authService } from '@/services/authService';
+import { getSupabaseClient, isSupabaseConfigured } from '@/services/supabase';
 import { removeKey, getJson, setJson, storageKeys } from '@/services/storage';
-import { clearTokens, getAccessToken, saveTokens } from '@/services/tokenStorage';
 import type {
-  AuthSession,
   ChangePasswordPayload,
   Citizen,
   Language,
@@ -30,10 +29,10 @@ interface AuthContextValue {
   needsProfile: boolean;
   login: (payload: LoginPayload) => Promise<Citizen>;
   register: (payload: RegisterPayload) => Promise<RegistrationChallenge>;
-  resendRegistrationCode: (verificationId: string) => Promise<RegistrationChallenge>;
-  verifyPhone: (verificationId: string, code: string) => Promise<Citizen>;
-  requestPasswordReset: (phone: string) => Promise<PasswordResetChallenge>;
-  resetPassword: (resetId: string, code: string, newPassword: string) => Promise<void>;
+  resendEmailVerificationCode: (email: string) => Promise<RegistrationChallenge>;
+  verifyEmail: (email: string, code: string) => Promise<Citizen>;
+  requestPasswordReset: (email: string) => Promise<PasswordResetChallenge>;
+  resetPassword: (email: string, code: string, newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<Citizen | null>;
   updateProfile: (payload: UpdateProfilePayload) => Promise<Citizen>;
@@ -43,14 +42,6 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-
-async function persistSession(session: AuthSession): Promise<void> {
-  await saveTokens({
-    accessToken: session.token,
-    refreshToken: session.refreshToken,
-  });
-  await setJson(storageKeys.authUser, session.user);
-}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Citizen | null>(null);
@@ -63,23 +54,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearSession = useCallback(async () => {
     setUser(null);
-    await Promise.all([
-      clearTokens(),
-      removeKey(storageKeys.authUser),
-    ]);
+    await removeKey(storageKeys.authUser);
   }, []);
 
   useEffect(() => {
     let active = true;
     const bootstrap = async () => {
       try {
-        const token = await getAccessToken();
-        if (!token) {
+        if (!isSupabaseConfigured()) {
           if (active) {
             setUser(null);
           }
           return;
         }
+
+        const client = getSupabaseClient();
+        const { data: sessionData, error: sessionError } = await client.auth.getSession();
+        if (sessionError) {
+          throw sessionError;
+        }
+        if (!sessionData.session) {
+          if (active) {
+            setUser(null);
+          }
+          return;
+        }
+
         const cachedUser = await getJson<Citizen>(storageKeys.authUser);
         if (cachedUser && active) {
           setUser(cachedUser);
@@ -89,8 +89,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(freshUser);
           await setJson(storageKeys.authUser, freshUser);
         }
-      } catch {
-        await clearSession();
+      } catch (error) {
+        if (active) {
+          const cachedUser = await getJson<Citizen>(storageKeys.authUser);
+          setUser(cachedUser);
+          if (!cachedUser) {
+            console.error('Unable to restore the Supabase session:', error);
+          }
+        }
       } finally {
         if (active) {
           setInitializing(false);
@@ -103,30 +109,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [clearSession]);
 
+  useEffect(() => {
+    if (!isSupabaseConfigured()) {
+      return;
+    }
+
+    const { data } = getSupabaseClient().auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') {
+        void clearSession();
+      }
+    });
+
+    return () => data.subscription.unsubscribe();
+  }, [clearSession]);
+
   const login = useCallback(
     async (payload: LoginPayload) => {
-      const session = await authService.login(payload);
-      await persistSession(session);
-      setUser(session.user);
-      return session.user;
+      const signedInUser = await authService.login(payload);
+      await persistUser(signedInUser);
+      return signedInUser;
     },
-    [],
+    [persistUser],
   );
 
   const register = useCallback((payload: RegisterPayload) => {
     return authService.register(payload);
   }, []);
 
-  const resendRegistrationCode = useCallback((verificationId: string) => {
-    return authService.resendRegistrationCode(verificationId);
+  const resendEmailVerificationCode = useCallback((email: string) => {
+    return authService.resendEmailVerificationCode(email);
   }, []);
 
-  const verifyPhone = useCallback(async (verificationId: string, code: string) => {
-    const session = await authService.verifyPhone(verificationId, code);
-    await persistSession(session);
-    setUser(session.user);
-    return session.user;
-  }, []);
+  const verifyEmail = useCallback(async (email: string, code: string) => {
+    const verifiedUser = await authService.verifyEmail(email, code);
+    await persistUser(verifiedUser);
+    return verifiedUser;
+  }, [persistUser]);
 
   const logout = useCallback(async () => {
     await authService.logout();
@@ -134,19 +152,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearSession]);
 
   const refreshUser = useCallback(async () => {
-    const token = await getAccessToken();
-    if (!token) {
+    if (!isSupabaseConfigured()) {
       await clearSession();
       return null;
     }
-    try {
-      const freshUser = await authService.me();
-      await persistUser(freshUser);
-      return freshUser;
-    } catch (error) {
-      await clearSession();
+
+    const { data, error } = await getSupabaseClient().auth.getSession();
+    if (error) {
       throw error;
     }
+    if (!data.session) {
+      await clearSession();
+      return null;
+    }
+
+    const freshUser = await authService.me();
+    await persistUser(freshUser);
+    return freshUser;
   }, [clearSession, persistUser]);
 
   const updateProfile = useCallback(
@@ -167,13 +189,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [updateProfile],
   );
 
-  const requestPasswordReset = useCallback((phone: string) => {
-    return authService.requestPasswordReset(phone);
+  const requestPasswordReset = useCallback((email: string) => {
+    return authService.requestPasswordReset(email);
   }, []);
 
   const resetPassword = useCallback(
-    (resetId: string, code: string, newPassword: string) => {
-      return authService.resetPassword(resetId, code, newPassword);
+    (email: string, code: string, newPassword: string) => {
+      return authService.resetPassword(email, code, newPassword);
     },
     [],
   );
@@ -195,8 +217,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       needsProfile: Boolean(user && !user.profileCompleted),
       login,
       register,
-      resendRegistrationCode,
-      verifyPhone,
+      resendEmailVerificationCode,
+      verifyEmail,
       requestPasswordReset,
       resetPassword,
       logout,
@@ -211,8 +233,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       initializing,
       login,
       register,
-      resendRegistrationCode,
-      verifyPhone,
+      resendEmailVerificationCode,
+      verifyEmail,
       requestPasswordReset,
       resetPassword,
       logout,

@@ -5,7 +5,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 
 import { AppText } from '@/components/AppText';
 import { AppButton } from '@/components/Buttons';
-import { MockModeBanner } from '@/components/MockModeBanner';
 import { Screen } from '@/components/Screen';
 import { colors, radius, shadowStyle, spacing } from '@/constants/theme';
 import { useSettings } from '@/context/SettingsContext';
@@ -44,8 +43,6 @@ export default function ReportSuccessScreen() {
 
   return (
     <Screen edges={['top', 'bottom']} contentContainerStyle={styles.content}>
-      <MockModeBanner compact />
-
       <View style={styles.hero}>
         <View style={[styles.iconOuter, queued ? styles.iconOuterQueued : null]}>
           <View style={[styles.iconInner, queued ? styles.iconInnerQueued : null]}>

@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, StyleSheet, type ColorValue } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 
@@ -9,9 +9,19 @@ import { useSettings } from '@/context/SettingsContext';
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 function tabIcon(name: IconName, focusedName: IconName) {
-  return ({ color, focused, size }: { color: string; focused: boolean; size: number }) => (
-    <MaterialCommunityIcons name={focused ? focusedName : name} size={size} color={color} />
-  );
+  return function TabIcon({
+    color,
+    focused,
+    size,
+  }: {
+    color: ColorValue | null;
+    focused: boolean;
+    size: number;
+  }) {
+    const iconColor =
+      typeof color === 'number' ? colors.textMuted : color ?? colors.textMuted;
+    return <MaterialCommunityIcons name={focused ? focusedName : name} size={size} color={iconColor} />;
+  };
 }
 
 export default function TabsLayout() {
@@ -42,7 +52,11 @@ export default function TabsLayout() {
         options={{
           title: t('tabsReport'),
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="plus-circle" size={size + 8} color={color} />
+            <MaterialCommunityIcons
+              name="plus-circle"
+              size={size + 8}
+              color={typeof color === 'number' ? colors.primary : color ?? colors.primary}
+            />
           ),
         }}
       />

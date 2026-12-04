@@ -1,6 +1,6 @@
 import { forwardRef, useState } from 'react';
 import type { ComponentProps } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { HelperText, TextInput } from 'react-native-paper';
 
 import { colors, radius, spacing } from '@/constants/theme';
@@ -13,7 +13,7 @@ interface TextFieldProps extends ComponentProps<typeof TextInput> {
   required?: boolean;
 }
 
-export const TextField = forwardRef<View, TextFieldProps>(function TextField(
+export const TextField = forwardRef<ViewInstance, TextFieldProps>(function TextField(
   { errorText, helperText, required, label, style, ...props },
   ref,
 ) {
@@ -47,7 +47,7 @@ export const TextField = forwardRef<View, TextFieldProps>(function TextField(
 
 interface PasswordFieldProps extends Omit<TextFieldProps, 'secureTextEntry' | 'right'> {}
 
-export const PasswordField = forwardRef<View, PasswordFieldProps>(function PasswordField(
+export const PasswordField = forwardRef<ViewInstance, PasswordFieldProps>(function PasswordField(
   props,
   ref,
 ) {

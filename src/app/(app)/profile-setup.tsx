@@ -7,7 +7,6 @@ import * as ImagePicker from 'expo-image-picker';
 import { AppText } from '@/components/AppText';
 import { Avatar } from '@/components/Avatar';
 import { AppButton } from '@/components/Buttons';
-import { MockModeBanner } from '@/components/MockModeBanner';
 import { Screen } from '@/components/Screen';
 import { SelectField } from '@/components/SelectField';
 import { TextField } from '@/components/TextField';
@@ -19,14 +18,13 @@ import { useToast } from '@/context/ToastContext';
 import { persistEvidencePhoto } from '@/services/imageService';
 import { buildPhotoFromUri } from '@/services/imageService';
 import { getErrorMessage } from '@/utils/errors';
-import { isValidEmail, isValidFullName } from '@/utils/validation';
+import { isValidFullName } from '@/utils/validation';
 
 export default function ProfileSetupScreen() {
   const { user, completeProfile, logout } = useAuth();
   const { t } = useSettings();
   const { showToast } = useToast();
   const [fullName, setFullName] = useState(user?.fullName ?? '');
-  const [email, setEmail] = useState(user?.email ?? '');
   const [province, setProvince] = useState<string | null>(user?.province ?? null);
   const [district, setDistrict] = useState<string | null>(user?.district ?? null);
   const [sector, setSector] = useState<string | null>(user?.sector ?? null);
@@ -70,10 +68,6 @@ export default function ProfileSetupScreen() {
       setError(t('requiredField'));
       return;
     }
-    if (!isValidEmail(email)) {
-      setError(t('invalidEmail'));
-      return;
-    }
     if (!province || !district || !sector) {
       setError(t('requiredLocation'));
       return;
@@ -82,7 +76,6 @@ export default function ProfileSetupScreen() {
     try {
       await completeProfile({
         fullName: fullName.trim(),
-        email: email.trim() || null,
         province,
         district,
         sector,
@@ -103,7 +96,7 @@ export default function ProfileSetupScreen() {
       <View style={styles.topBar}>
         <View>
           <AppText variant="caption" color={colors.secondary} style={styles.eyebrow}>
-            {user?.phoneVerified ? t('verifiedAccount') : t('unverifiedAccount')}
+            {user?.emailVerified ? t('verifiedAccount') : t('unverifiedAccount')}
           </AppText>
           <AppText variant="h2">{t('profileSetup')}</AppText>
         </View>
@@ -116,8 +109,6 @@ export default function ProfileSetupScreen() {
           {t('logout')}
         </AppText>
       </View>
-
-      <MockModeBanner />
 
       <View style={styles.avatarSection}>
         <Pressable onPress={() => void pickAvatar()} accessibilityRole="button">
@@ -152,19 +143,20 @@ export default function ProfileSetupScreen() {
           left={<TextInput.Icon icon="account-outline" />}
           required
         />
+        {user?.phone ? (
+          <TextField
+            label={t('phoneLabel')}
+            value={user.phone}
+            editable={false}
+            left={<TextInput.Icon icon="phone-outline" />}
+          />
+        ) : null}
         <TextField
-          label={t('phoneLabel')}
-          value={user?.phone ?? ''}
+          label={t('emailAddress')}
+          value={user?.email ?? ''}
           editable={false}
-          left={<TextInput.Icon icon="phone-outline" />}
-        />
-        <TextField
-          label={t('emailOptional')}
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
           left={<TextInput.Icon icon="email-outline" />}
+          required
         />
         <SelectField
           label={t('province')}

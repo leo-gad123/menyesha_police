@@ -1,5 +1,4 @@
-import { StyleSheet, View } from 'react-native';
-import { Icon } from 'react-native-paper';
+import { Image, StyleSheet, View } from 'react-native';
 
 import { APP_NAME, APP_TAGLINE } from '@/constants/config';
 import { colors, radius, spacing } from '@/constants/theme';
@@ -17,10 +16,11 @@ export function AppLogo({ size = 'large', showTagline = false, light = false }: 
   return (
     <View style={styles.container}>
       <View style={[styles.mark, large ? styles.markLarge : styles.markSmall]}>
-        <Icon
-          source="shield-check-outline"
-          size={large ? 44 : 28}
-          color={colors.primaryDeep}
+        <Image
+          source={require('../../assets/icon.png')}
+          style={styles.logoImage}
+          resizeMode="contain"
+          accessibilityLabel="MENYESHA police badge"
         />
       </View>
       <View style={styles.textWrap}>
@@ -48,10 +48,11 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   mark: {
-    backgroundColor: colors.accent,
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.lg,
+    overflow: 'hidden',
   },
   markLarge: {
     width: 76,
@@ -61,6 +62,10 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: radius.md,
+  },
+  logoImage: {
+    width: '100%',
+    height: '100%',
   },
   textWrap: {
     flexShrink: 1,

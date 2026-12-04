@@ -5,7 +5,6 @@ import { router } from 'expo-router';
 
 import { AppText } from '@/components/AppText';
 import { AppButton } from '@/components/Buttons';
-import { MockModeBanner } from '@/components/MockModeBanner';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { SelectField } from '@/components/SelectField';
@@ -63,10 +62,10 @@ export default function RegisterScreen() {
     if (!fullName.trim() || !isValidFullName(fullName)) {
       next.fullName = t('requiredField');
     }
-    if (!isValidRwandanPhone(phone)) {
+    if (phone.trim() && !isValidRwandanPhone(phone)) {
       next.phone = t('invalidPhone');
     }
-    if (!isValidEmail(email)) {
+    if (!email.trim() || !isValidEmail(email)) {
       next.email = t('invalidEmail');
     }
     if (!isValidPassword(password)) {
@@ -100,19 +99,17 @@ export default function RegisterScreen() {
     try {
       const challenge = await register({
         fullName: fullName.trim(),
-        phone: phone.trim(),
-        email: email.trim() || undefined,
+        phone: phone.trim() || undefined,
+        email: email.trim(),
         password,
         province: province as string,
         district: district as string,
         sector: sector as string,
       });
       router.push({
-        pathname: '/verify-phone',
+        pathname: '/verify-email',
         params: {
-          verificationId: challenge.verificationId,
-          phone: challenge.phone,
-          devCode: challenge.devCode ?? '',
+          email: challenge.email,
         },
       });
     } catch (caught) {
@@ -123,10 +120,8 @@ export default function RegisterScreen() {
   };
 
   return (
-    <Screen>
+    <Screen contentContainerStyle={styles.content}>
       <ScreenHeader title={t('registerTitle')} subtitle={t('registerSubtitle')} showBack />
-      <MockModeBanner />
-
       {formError ? (
         <View style={styles.errorBox}>
           <Icon source="alert-circle-outline" size={18} color={colors.danger} />
@@ -152,27 +147,29 @@ export default function RegisterScreen() {
           required
         />
         <TextField
-          label={t('phoneNumber')}
+          label={t('phoneOptional')}
           value={phone}
           onChangeText={setPhone}
+          helperText={t('phoneOptionalHint')}
           errorText={errors.phone}
           placeholder="07XX XXX XXX"
           keyboardType="phone-pad"
           autoComplete="tel"
           textContentType="telephoneNumber"
           left={<TextInput.Icon icon="phone-outline" />}
-          required
         />
         <TextField
-          label={t('emailOptional')}
+          label={t('emailAddress')}
           value={email}
           onChangeText={setEmail}
           errorText={errors.email}
+          helperText={t('emailOtpHint')}
           keyboardType="email-address"
           autoCapitalize="none"
           autoComplete="email"
           textContentType="emailAddress"
           left={<TextInput.Icon icon="email-outline" />}
+          required
         />
         <PasswordField
           label={t('password')}
@@ -279,6 +276,12 @@ export default function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
+  content: {
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
+    paddingBottom: spacing.huge,
+  },
   form: {
     backgroundColor: colors.surface,
     borderRadius: radius.xl,

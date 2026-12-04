@@ -6,6 +6,7 @@ import {
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  type ScrollViewInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon, IconButton } from 'react-native-paper';
@@ -36,7 +37,7 @@ export default function OnboardingScreen() {
   const { width } = useWindowDimensions();
   const { t, completeOnboarding } = useSettings();
   const [index, setIndex] = useState(0);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   const finish = async () => {
     await completeOnboarding();

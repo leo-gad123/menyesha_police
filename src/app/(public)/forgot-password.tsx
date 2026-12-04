@@ -5,7 +5,6 @@ import { router } from 'expo-router';
 
 import { AppText } from '@/components/AppText';
 import { AppButton } from '@/components/Buttons';
-import { MockModeBanner } from '@/components/MockModeBanner';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { PasswordField, TextField } from '@/components/TextField';
@@ -15,18 +14,16 @@ import { useAuth } from '@/context/AuthContext';
 import { useSettings } from '@/context/SettingsContext';
 import { useToast } from '@/context/ToastContext';
 import { getErrorMessage } from '@/utils/errors';
-import { maskPhone } from '@/utils/format';
-import { isValidPassword, isValidRwandanPhone } from '@/utils/validation';
+import { maskEmail } from '@/utils/format';
+import { isValidEmail, isValidPassword } from '@/utils/validation';
 
 export default function ForgotPasswordScreen() {
   const { requestPasswordReset, resetPassword } = useAuth();
   const { t } = useSettings();
   const { showToast } = useToast();
   const [phase, setPhase] = useState<'request' | 'reset'>('request');
-  const [phone, setPhone] = useState('');
-  const [resetId, setResetId] = useState('');
-  const [confirmedPhone, setConfirmedPhone] = useState('');
-  const [devCode, setDevCode] = useState('');
+  const [email, setEmail] = useState('');
+  const [resetEmail, setResetEmail] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -35,16 +32,14 @@ export default function ForgotPasswordScreen() {
 
   const handleRequest = async () => {
     setError(null);
-    if (!isValidRwandanPhone(phone)) {
-      setError(t('invalidPhone'));
+    if (!email.trim() || !isValidEmail(email)) {
+      setError(t('invalidEmail'));
       return;
     }
     setLoading(true);
     try {
-      const challenge = await requestPasswordReset(phone.trim());
-      setResetId(challenge.resetId);
-      setConfirmedPhone(challenge.phone);
-      setDevCode(challenge.devCode ?? '');
+      const challenge = await requestPasswordReset(email.trim());
+      setResetEmail(challenge.email);
       setPhase('reset');
       showToast(t('sendCode'), 'success');
     } catch (caught) {
@@ -70,7 +65,7 @@ export default function ForgotPasswordScreen() {
     }
     setLoading(true);
     try {
-      await resetPassword(resetId, code.trim(), password);
+      await resetPassword(resetEmail, code.trim(), password);
       showToast(t('passwordChanged'), 'success');
       router.replace('/login');
     } catch (caught) {
@@ -84,13 +79,11 @@ export default function ForgotPasswordScreen() {
     <Screen>
       <ScreenHeader
         title={t('forgotPassword')}
-        subtitle={phase === 'request' ? t('loginSubtitle') : t('verifyPhoneBody')}
+        subtitle={phase === 'request' ? t('loginSubtitle') : t('verifyEmailBody')}
         showBack
       />
-      <MockModeBanner />
-
       <View style={styles.iconWrap}>
-        <Icon source={phase === 'request' ? 'lock-reset' : 'shield-key-outline'} size={40} color={colors.primary} />
+        <Icon source={phase === 'request' ? 'email-lock-outline' : 'shield-key-outline'} size={40} color={colors.primary} />
       </View>
 
       {error ? (
@@ -105,13 +98,13 @@ export default function ForgotPasswordScreen() {
       {phase === 'request' ? (
         <View style={styles.card}>
           <TextField
-            label={t('phoneNumber')}
-            value={phone}
-            onChangeText={setPhone}
-            placeholder="07XX XXX XXX"
-            keyboardType="phone-pad"
-            autoComplete="tel"
-            left={<TextInput.Icon icon="phone-outline" />}
+            label={t('emailAddress')}
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            left={<TextInput.Icon icon="email-outline" />}
             required
           />
           <AppButton onPress={() => void handleRequest()} loading={loading} icon="send-outline">
@@ -124,19 +117,9 @@ export default function ForgotPasswordScreen() {
       ) : (
         <View style={styles.card}>
           <View style={styles.phoneRow}>
-            <Icon source="cellphone-check" size={18} color={colors.success} />
-            <AppText variant="small">{maskPhone(confirmedPhone)}</AppText>
+            <Icon source="email-check-outline" size={18} color={colors.success} />
+            <AppText variant="small">{maskEmail(resetEmail)}</AppText>
           </View>
-          {devCode ? (
-            <View style={styles.devCode}>
-              <AppText variant="caption" color={colors.primaryDark}>
-                {t('demoOtp')}
-              </AppText>
-              <AppText variant="h2" color={colors.primaryDark} selectable>
-                {devCode}
-              </AppText>
-            </View>
-          ) : null}
           <TextField
             label={t('otpPlaceholder')}
             value={code}
@@ -144,6 +127,7 @@ export default function ForgotPasswordScreen() {
             keyboardType="number-pad"
             maxLength={OTP_LENGTH}
             textContentType="oneTimeCode"
+            autoComplete="one-time-code"
             left={<TextInput.Icon icon="numeric" />}
           />
           <PasswordField
@@ -203,14 +187,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  devCode: {
-    backgroundColor: colors.accentSoft,
-    borderWidth: 1,
-    borderColor: '#E8D45D',
-    borderRadius: radius.md,
-    padding: spacing.md,
     marginBottom: spacing.sm,
   },
 });

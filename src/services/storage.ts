@@ -5,7 +5,6 @@ export const storageKeys = {
   settings: 'menyesha.settings.v1',
   draftReport: 'menyesha.report.draft.v1',
   pendingReports: 'menyesha.report.queue.v1',
-  mockDatabase: 'menyesha.mock.database.v1',
   notificationsSeen: 'menyesha.notifications.seen.v1',
   lastSync: 'menyesha.last.sync.v1',
 } as const;

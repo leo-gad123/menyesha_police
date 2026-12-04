@@ -1,4 +1,4 @@
-export type Language = 'en' | 'rw';
+export type Language = 'en' | 'rw' | 'sw';
 
 export type ProvinceName =
   | 'Kigali City'
@@ -10,13 +10,13 @@ export type ProvinceName =
 export interface Citizen {
   id: string;
   fullName: string;
-  phone: string;
-  email?: string | null;
+  phone: string | null;
+  email: string | null;
   province: string;
   district: string;
   sector: string;
   avatarUri?: string | null;
-  phoneVerified: boolean;
+  emailVerified: boolean;
   profileCompleted: boolean;
   language?: Language;
   createdAt: string;
@@ -24,8 +24,8 @@ export interface Citizen {
 
 export interface RegisterPayload {
   fullName: string;
-  phone: string;
-  email?: string;
+  phone?: string;
+  email: string;
   password: string;
   province: string;
   district: string;
@@ -33,28 +33,18 @@ export interface RegisterPayload {
 }
 
 export interface LoginPayload {
-  phone: string;
+  identifier: string;
   password: string;
 }
 
-export interface AuthSession {
-  token: string;
-  refreshToken?: string;
-  user: Citizen;
-}
-
 export interface RegistrationChallenge {
-  verificationId: string;
-  phone: string;
+  email: string;
   expiresAt: string;
-  devCode?: string;
 }
 
 export interface PasswordResetChallenge {
-  resetId: string;
-  phone: string;
+  email: string;
   expiresAt: string;
-  devCode?: string;
 }
 
 export interface UpdateProfilePayload {
@@ -154,7 +144,6 @@ export interface Report {
   createdAt: string;
   updatedAt: string;
   timeline: ReportTimelineEvent[];
-  developmentMock?: boolean;
 }
 
 export interface CreateReportInput {

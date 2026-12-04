@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 import { Badge, Icon, IconButton } from 'react-native-paper';
 import { router, useFocusEffect } from 'expo-router';
 
@@ -8,13 +8,11 @@ import { AppText } from '@/components/AppText';
 import { Avatar } from '@/components/Avatar';
 import { AppButton } from '@/components/Buttons';
 import { EmptyState } from '@/components/EmptyState';
-import { MockModeBanner } from '@/components/MockModeBanner';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { ReportCard } from '@/components/ReportCard';
 import { Screen } from '@/components/Screen';
 import { SectionHeader } from '@/components/SectionHeader';
 import { StatTile } from '@/components/StatTile';
-import { IS_MOCK_MODE } from '@/constants/config';
 import { colors, radius, shadowStyle, spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useSettings } from '@/context/SettingsContext';
@@ -65,7 +63,7 @@ export default function HomeScreen() {
         setNotifications(results[3].value);
       }
       const failed = results.find((result) => result.status === 'rejected');
-      if (failed?.status === 'rejected' && refresh) {
+      if (failed?.status === 'rejected') {
         showToast(getErrorMessage(failed.reason), 'error');
       }
       setLoading(false);
@@ -117,7 +115,6 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      <MockModeBanner />
       <OfflineBanner />
 
       <View style={styles.hero}>
@@ -155,11 +152,12 @@ export default function HomeScreen() {
             </AppButton>
           </View>
         </View>
-        <View style={styles.heroGraphic}>
-          <View style={styles.heroRing}>
-            <Icon source="shield-alert-outline" size={46} color={colors.primaryDeep} />
-          </View>
-        </View>
+        <Image
+          source={require('../../../../assets/images.jpg')}
+          style={styles.heroGraphic}
+          resizeMode="cover"
+          accessibilityLabel="Rwanda National Police badge"
+        />
       </View>
 
       <View style={styles.statsGrid}>
@@ -198,19 +196,6 @@ export default function HomeScreen() {
           />
         </View>
       </View>
-
-      {IS_MOCK_MODE ? (
-        <Pressable style={styles.demoRow} onPress={() => router.push('/demo/police-console')}>
-          <View style={styles.demoIcon}>
-            <Icon source="flask-outline" size={19} color={colors.primary} />
-          </View>
-          <View style={styles.demoCopy}>
-            <AppText variant="bodyStrong">{t('demoConsole')}</AppText>
-            <AppText variant="small">Simulate police review and credit approval</AppText>
-          </View>
-          <Icon source="chevron-right" size={20} color={colors.borderStrong} />
-        </Pressable>
-      ) : null}
 
       <View style={styles.section}>
         <SectionHeader
@@ -340,18 +325,12 @@ const styles = StyleSheet.create({
   },
   heroGraphic: {
     width: 92,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: -12,
-  },
-  heroRing: {
-    width: 92,
     height: 92,
     borderRadius: 46,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-    opacity: 0.96,
+    borderWidth: 2,
+    borderColor: colors.accent,
+    marginRight: -12,
+    overflow: 'hidden',
   },
   statsGrid: {
     gap: spacing.md,
@@ -360,29 +339,6 @@ const styles = StyleSheet.create({
   statsRow: {
     flexDirection: 'row',
     gap: spacing.md,
-  },
-  demoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: spacing.lg,
-  },
-  demoIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
-    backgroundColor: colors.infoSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  demoCopy: {
-    flex: 1,
-    gap: 1,
   },
   section: {
     marginBottom: spacing.xl,

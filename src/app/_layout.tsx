@@ -36,11 +36,11 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <PaperProvider theme={paperTheme}>
-          <SettingsProvider>
-            <AuthProvider>
-              <NetworkProvider>
-                <ToastProvider>
-                  <StatusBar style="dark" backgroundColor={colors.background} />
+          <ToastProvider>
+            <SettingsProvider>
+              <AuthProvider>
+                <NetworkProvider>
+                  <StatusBar style="dark" />
                   <Stack
                     screenOptions={{
                       headerShown: false,
@@ -48,10 +48,10 @@ export default function RootLayout() {
                       animation: 'slide_from_right',
                     }}
                   />
-                </ToastProvider>
-              </NetworkProvider>
-            </AuthProvider>
-          </SettingsProvider>
+                </NetworkProvider>
+              </AuthProvider>
+            </SettingsProvider>
+          </ToastProvider>
         </PaperProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

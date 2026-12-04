@@ -62,6 +62,19 @@ export function maskPhone(value: string): string {
   return `${normalized.slice(0, 6)} ••• ${normalized.slice(-2)}`;
 }
 
+export function maskEmail(value: string): string {
+  const atIndex = value.lastIndexOf('@');
+  if (atIndex <= 0 || atIndex === value.length - 1) {
+    return value;
+  }
+  const localPart = value.slice(0, atIndex);
+  const maskedLocalPart =
+    localPart.length <= 2
+      ? `${localPart[0]}*`
+      : `${localPart.slice(0, 2)}${'*'.repeat(Math.min(localPart.length - 2, 6))}`;
+  return `${maskedLocalPart}${value.slice(atIndex)}`;
+}
+
 export function getInitials(name: string): string {
   const parts = name
     .trim()

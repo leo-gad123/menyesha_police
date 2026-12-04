@@ -6,7 +6,6 @@ import { router, useFocusEffect } from 'expo-router';
 import { AppText } from '@/components/AppText';
 import { AppButton } from '@/components/Buttons';
 import { EmptyState } from '@/components/EmptyState';
-import { MockModeBanner } from '@/components/MockModeBanner';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { colors, radius, spacing } from '@/constants/theme';
@@ -43,9 +42,7 @@ export default function NotificationsScreen() {
         const items = await notificationsService.list();
         setNotifications(items);
       } catch (caught) {
-        if (refresh) {
-          showToast(getErrorMessage(caught), 'error');
-        }
+        showToast(getErrorMessage(caught), 'error');
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -69,7 +66,16 @@ export default function NotificationsScreen() {
           item.id === notification.id ? { ...item, read: true } : item,
         ),
       );
-      void notificationsService.markRead(notification.id);
+      try {
+        await notificationsService.markRead(notification.id);
+      } catch (caught) {
+        setNotifications((current) =>
+          current.map((item) =>
+            item.id === notification.id ? { ...item, read: false } : item,
+          ),
+        );
+        showToast(getErrorMessage(caught), 'error');
+      }
     }
     if (notification.reportId) {
       router.push({ pathname: '/report/[id]', params: { id: notification.reportId } });
@@ -107,8 +113,6 @@ export default function NotificationsScreen() {
           ) : null
         }
       />
-      <MockModeBanner compact />
-
       {loading ? (
         <ActivityIndicator color={colors.primary} style={styles.loader} />
       ) : notifications.length > 0 ? (

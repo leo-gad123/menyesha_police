@@ -9,7 +9,6 @@ import {
   View,
 } from 'react-native';
 import { Image } from 'expo-image';
-import MapView, { Marker } from 'react-native-maps';
 import * as Clipboard from 'expo-clipboard';
 import { Icon } from 'react-native-paper';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -18,12 +17,11 @@ import { AppText } from '@/components/AppText';
 import { AppButton } from '@/components/Buttons';
 import { EmptyState } from '@/components/EmptyState';
 import { InfoRow } from '@/components/InfoRow';
-import { MockModeBanner } from '@/components/MockModeBanner';
+import { ReportLocationMap } from '@/components/ReportLocationMap';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { StatusBadge } from '@/components/StatusBadge';
 import { getCategoryLabel, getCategoryMeta } from '@/constants/categories';
-import { IS_MOCK_MODE } from '@/constants/config';
 import { getStatusMeta } from '@/constants/statuses';
 import { colors, radius, shadowStyle, spacing } from '@/constants/theme';
 import { useSettings } from '@/context/SettingsContext';
@@ -147,8 +145,6 @@ export default function ReportDetailScreen() {
         onRightPress={() => void shareReport()}
         rightAccessibilityLabel="Share report"
       />
-      <MockModeBanner compact />
-
       <View style={styles.statusCard}>
         <View style={styles.statusTop}>
           <StatusBadge status={report.status} />
@@ -247,23 +243,7 @@ export default function ReportDetailScreen() {
       ) : null}
 
       <View style={styles.mapCard}>
-        <MapView
-          style={styles.map}
-          initialRegion={{
-            latitude: report.latitude,
-            longitude: report.longitude,
-            latitudeDelta: 0.01,
-            longitudeDelta: 0.01,
-          }}
-          toolbarEnabled={false}
-          scrollEnabled={false}
-          zoomEnabled={false}
-        >
-          <Marker
-            coordinate={{ latitude: report.latitude, longitude: report.longitude }}
-            pinColor={colors.danger}
-          />
-        </MapView>
+        <ReportLocationMap latitude={report.latitude} longitude={report.longitude} />
         <View style={styles.mapFooter}>
           <View style={styles.mapCopy}>
             <AppText variant="bodyStrong" numberOfLines={1}>
@@ -319,11 +299,6 @@ export default function ReportDetailScreen() {
       <View style={styles.card}>
         <View style={styles.timelineHeader}>
           <AppText variant="h3">{t('timeline')}</AppText>
-          {report.developmentMock ? (
-            <AppText variant="caption" color={colors.warning}>
-              MOCK
-            </AppText>
-          ) : null}
         </View>
         <View style={styles.timeline}>
           {report.timeline.map((event, index) => {
@@ -375,17 +350,6 @@ export default function ReportDetailScreen() {
           <AppText variant="caption">{t('creditPolicyNote')}</AppText>
         </View>
       </View>
-
-      {IS_MOCK_MODE ? (
-        <AppButton
-          mode="outlined"
-          onPress={() => router.push('/demo/police-console')}
-          icon="flask-outline"
-          style={styles.demoButton}
-        >
-          {t('demoConsole')}
-        </AppButton>
-      ) : null}
 
       <Modal
         visible={Boolean(photoUri)}
@@ -504,9 +468,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginBottom: spacing.lg,
   },
-  map: {
-    height: 180,
-  },
   mapFooter: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -605,9 +566,6 @@ const styles = StyleSheet.create({
   rewardLabel: {
     textTransform: 'uppercase',
     letterSpacing: 0.6,
-  },
-  demoButton: {
-    marginTop: spacing.xs,
   },
   viewer: {
     flex: 1,

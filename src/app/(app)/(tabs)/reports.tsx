@@ -1,12 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
-import { Chip, Icon } from 'react-native-paper';
+import { Chip, Icon, TextInput } from 'react-native-paper';
 import { router, useFocusEffect } from 'expo-router';
 
 import { AppText } from '@/components/AppText';
 import { AppButton } from '@/components/Buttons';
 import { EmptyState } from '@/components/EmptyState';
-import { MockModeBanner } from '@/components/MockModeBanner';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { ReportCard } from '@/components/ReportCard';
 import { Screen } from '@/components/Screen';
@@ -95,7 +94,7 @@ export default function ReportsScreen() {
       ]);
       if (reportResult.status === 'fulfilled') {
         setReports(reportResult.value);
-      } else if (refresh) {
+      } else {
         showToast(getErrorMessage(reportResult.reason), 'error');
       }
       if (queueResult.status === 'fulfilled') {
@@ -105,7 +104,12 @@ export default function ReportsScreen() {
       setRefreshing(false);
       if (isOnline && queueResult.status === 'fulfilled' && queueResult.value.length > 0) {
         await syncQueue();
-        const refreshed = await reportService.list().catch(() => null);
+        let refreshed: Report[] | null = null;
+        try {
+          refreshed = await reportService.list();
+        } catch (caught) {
+          showToast(getErrorMessage(caught), 'error');
+        }
         const nextQueue = await offlineQueue.list(user.id);
         if (refreshed) {
           setReports(refreshed);
@@ -159,7 +163,6 @@ export default function ReportsScreen() {
         onRightPress={() => router.push('/emergency')}
         rightAccessibilityLabel={t('emergency')}
       />
-      <MockModeBanner compact />
       <OfflineBanner />
 
       <TextField
@@ -168,7 +171,13 @@ export default function ReportsScreen() {
         onChangeText={setSearch}
         left={<Icon source="magnify" size={20} color={colors.textMuted} />}
         right={
-          search ? <Icon source="close-circle" size={18} color={colors.textMuted} onPress={() => setSearch('')} /> : undefined
+          search ? (
+            <TextInput.Icon
+              icon="close-circle"
+              onPress={() => setSearch('')}
+              accessibilityLabel={t('close')}
+            />
+          ) : undefined
         }
         style={styles.search}
       />

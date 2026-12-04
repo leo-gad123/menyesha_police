@@ -10,6 +10,8 @@ import {
 
 import { translate, type TranslationKey } from '@/constants/i18n';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '@/services/settingsService';
+import { getErrorMessage } from '@/utils/errors';
+import { useToast } from '@/context/ToastContext';
 import type { AppSettings, Language } from '@/types';
 
 type NotificationPreference = keyof AppSettings['notifications'];
@@ -32,6 +34,7 @@ const SettingsContext = createContext<SettingsContextValue | null>(null);
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [hydrated, setHydrated] = useState(false);
+  const { showToast } = useToast();
 
   useEffect(() => {
     let active = true;
@@ -40,11 +43,16 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         setSettings(stored);
         setHydrated(true);
       }
+    }).catch((error: unknown) => {
+      if (active) {
+        setHydrated(true);
+        showToast(getErrorMessage(error, 'Unable to load saved settings.'), 'error');
+      }
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [showToast]);
 
   const commit = useCallback(async (next: AppSettings) => {
     setSettings(next);

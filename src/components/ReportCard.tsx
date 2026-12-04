@@ -66,11 +66,6 @@ export function ReportCard({ report, onPress }: ReportCardProps) {
                 </AppText>
               </View>
             ) : null}
-            {report.developmentMock ? (
-              <AppText variant="caption" color={colors.warning}>
-                MOCK
-              </AppText>
-            ) : null}
           </View>
         </View>
         <Icon source="chevron-right" size={20} color={colors.borderStrong} />

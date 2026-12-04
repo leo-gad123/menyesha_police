@@ -7,7 +7,6 @@ import { StatusBar } from 'expo-status-bar';
 import { AppText } from '@/components/AppText';
 import { AppLogo } from '@/components/AppLogo';
 import { AppButton } from '@/components/Buttons';
-import { MockModeBanner } from '@/components/MockModeBanner';
 import { PasswordField, TextField } from '@/components/TextField';
 import { Screen } from '@/components/Screen';
 import { colors, radius, spacing } from '@/constants/theme';
@@ -15,30 +14,33 @@ import { useAuth } from '@/context/AuthContext';
 import { useSettings } from '@/context/SettingsContext';
 import { useToast } from '@/context/ToastContext';
 import { getErrorMessage } from '@/utils/errors';
-import { isValidRwandanPhone } from '@/utils/validation';
+import { isValidEmail, isValidRwandanPhone } from '@/utils/validation';
 
 export default function LoginScreen() {
   const { login } = useAuth();
   const { t } = useSettings();
   const { showToast } = useToast();
-  const [phone, setPhone] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const handleLogin = async () => {
     setError(null);
-    if (!phone.trim() || !password) {
+    if (!identifier.trim() || !password) {
       setError(t('requiredField'));
       return;
     }
-    if (!isValidRwandanPhone(phone)) {
-      setError(t('invalidPhone'));
+    const validIdentifier = identifier.includes('@')
+      ? isValidEmail(identifier)
+      : isValidRwandanPhone(identifier);
+    if (!validIdentifier) {
+      setError(identifier.includes('@') ? t('invalidEmail') : t('invalidPhone'));
       return;
     }
     setLoading(true);
     try {
-      const user = await login({ phone: phone.trim(), password });
+      const user = await login({ identifier: identifier.trim(), password });
       showToast(t('welcomeBack'), 'success');
       router.replace(user.profileCompleted ? '/home' : '/profile-setup');
     } catch (caught) {
@@ -48,17 +50,11 @@ export default function LoginScreen() {
     }
   };
 
-  const fillDemo = () => {
-    setPhone('0788000000');
-    setPassword('Menyesha#2026');
-    setError(null);
-  };
-
   return (
     <Screen contentContainerStyle={styles.content}>
       <StatusBar style="dark" />
       <View style={styles.topBar}>
-        <AppLogo />
+        <AppLogo size="small" />
         <Pressable
           onPress={() => router.push('/emergency')}
           style={styles.emergencyLink}
@@ -78,8 +74,6 @@ export default function LoginScreen() {
         </AppText>
       </View>
 
-      <MockModeBanner />
-
       {error ? (
         <View style={styles.errorBox}>
           <Icon source="alert-circle-outline" size={18} color={colors.danger} />
@@ -91,14 +85,14 @@ export default function LoginScreen() {
 
       <View style={styles.form}>
         <TextField
-          label={t('phoneNumber')}
-          value={phone}
-          onChangeText={setPhone}
-          placeholder="07XX XXX XXX"
-          keyboardType="phone-pad"
-          autoComplete="tel"
-          textContentType="telephoneNumber"
-          left={<TextInput.Icon icon="phone-outline" />}
+          label={t('emailOrPhone')}
+          value={identifier}
+          onChangeText={setIdentifier}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoComplete="email"
+          textContentType="emailAddress"
+          left={<TextInput.Icon icon="email-outline" />}
           required
         />
         <PasswordField
@@ -120,16 +114,6 @@ export default function LoginScreen() {
         <AppButton onPress={() => void handleLogin()} loading={loading} icon="login">
           {t('signIn')}
         </AppButton>
-        <View style={styles.demoBox}>
-          <View style={styles.demoHeader}>
-            <Icon source="test-tube" size={18} color={colors.primary} />
-            <AppText variant="bodyStrong">{t('demoCredentials')}</AppText>
-          </View>
-          <AppText variant="small">{t('demoCredentialsBody')}</AppText>
-          <AppButton mode="outlined" compact onPress={fillDemo} icon="account-arrow-right-outline">
-            {t('demoAccount')}
-          </AppButton>
-        </View>
       </View>
 
       <View style={styles.footer}>
@@ -159,12 +143,19 @@ export default function LoginScreen() {
 
 const styles = StyleSheet.create({
   content: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
+    justifyContent: 'center',
+    paddingTop: spacing.md,
     paddingBottom: spacing.huge,
   },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
     paddingTop: spacing.md,
     marginBottom: spacing.xxl,
   },
@@ -211,18 +202,6 @@ const styles = StyleSheet.create({
   },
   errorText: {
     flex: 1,
-  },
-  demoBox: {
-    marginTop: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.infoSoft,
-    gap: spacing.sm,
-  },
-  demoHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
   },
   footer: {
     marginTop: spacing.xxl,

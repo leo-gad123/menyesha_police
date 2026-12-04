@@ -1,6 +1,6 @@
-import { IS_MOCK_MODE } from '@/constants/config';
+import type { User } from '@supabase/supabase-js';
+
 import type {
-  AuthSession,
   ChangePasswordPayload,
   Citizen,
   LoginPayload,
@@ -9,20 +9,10 @@ import type {
   RegistrationChallenge,
   UpdateProfilePayload,
 } from '@/types';
-import { normalizeError } from '@/utils/errors';
+import { AppError, normalizeError } from '@/utils/errors';
+import { normalizePhoneNumber } from '@/utils/format';
 
-import { http, unwrap } from './http';
-import {
-  mockAuthLogin,
-  mockAuthMe,
-  mockAuthRegister,
-  mockAuthRequestPasswordReset,
-  mockAuthResetPassword,
-  mockAuthResendRegistrationCode,
-  mockAuthVerifyPhone,
-  mockChangePassword,
-  mockUpdateProfile,
-} from './mock/mockBackend';
+import { getSupabaseClient } from './supabase';
 
 async function apiCall<T>(operation: () => Promise<T>): Promise<T> {
   try {
@@ -32,83 +22,242 @@ async function apiCall<T>(operation: () => Promise<T>): Promise<T> {
   }
 }
 
+async function getCitizen(user: User): Promise<Citizen> {
+  const { data, error } = await getSupabaseClient()
+    .from('profiles')
+    .select('*')
+    .eq('id', user.id)
+    .single();
+
+  if (error) {
+    throw error;
+  }
+
+  return {
+    id: data.id,
+    fullName: data.full_name,
+    phone: user.phone ?? data.phone,
+    email: user.email ?? data.email,
+    province: data.province,
+    district: data.district,
+    sector: data.sector,
+    avatarUri: data.avatar_url,
+    emailVerified: Boolean(user.email_confirmed_at),
+    profileCompleted: data.profile_completed,
+    language: data.language,
+    createdAt: data.created_at,
+  };
+}
+
 export const authService = {
   register(payload: RegisterPayload): Promise<RegistrationChallenge> {
-    return apiCall(() =>
-      IS_MOCK_MODE
-        ? mockAuthRegister(payload)
-        : unwrap<RegistrationChallenge>(http.post('/auth/register', payload)),
-    );
+    return apiCall(async () => {
+      const email = payload.email.trim().toLowerCase();
+      const phone = payload.phone?.trim() ? normalizePhoneNumber(payload.phone) : null;
+      const { data, error } = await getSupabaseClient().auth.signUp({
+        email,
+        password: payload.password,
+        options: {
+          data: {
+            full_name: payload.fullName,
+            email,
+            phone,
+            province: payload.province,
+            district: payload.district,
+            sector: payload.sector,
+          },
+        },
+      });
+
+      if (error) {
+        throw error;
+      }
+      if (!data.user) {
+        throw new AppError('Account creation did not return a user.');
+      }
+
+      return {
+        email,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+      };
+    });
   },
 
-  resendRegistrationCode(verificationId: string): Promise<RegistrationChallenge> {
-    return apiCall(() =>
-      IS_MOCK_MODE
-        ? mockAuthResendRegistrationCode(verificationId)
-        : unwrap<RegistrationChallenge>(
-            http.post('/auth/register/resend', { verificationId }),
-          ),
-    );
+  resendEmailVerificationCode(emailInput: string): Promise<RegistrationChallenge> {
+    return apiCall(async () => {
+      const email = emailInput.trim().toLowerCase();
+      const { error } = await getSupabaseClient().auth.resend({ type: 'signup', email });
+      if (error) {
+        throw error;
+      }
+      return {
+        email,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+      };
+    });
   },
 
-  verifyPhone(verificationId: string, code: string): Promise<AuthSession> {
-    return apiCall(() =>
-      IS_MOCK_MODE
-        ? mockAuthVerifyPhone(verificationId, code)
-        : unwrap<AuthSession>(http.post('/auth/register/verify', { verificationId, code })),
-    );
+  verifyEmail(emailInput: string, code: string): Promise<Citizen> {
+    return apiCall(async () => {
+      const { data, error } = await getSupabaseClient().auth.verifyOtp({
+        email: emailInput.trim().toLowerCase(),
+        token: code,
+        type: 'signup',
+      });
+      if (error) {
+        throw error;
+      }
+      if (!data.user) {
+        throw new AppError('Email verification did not return an account.');
+      }
+      const user = await getCitizen(data.user);
+      if (!data.session) {
+        throw new AppError('Email verification succeeded without an active session.');
+      }
+      return user;
+    });
   },
 
-  login(payload: LoginPayload): Promise<AuthSession> {
-    return apiCall(() =>
-      IS_MOCK_MODE ? mockAuthLogin(payload) : unwrap<AuthSession>(http.post('/auth/login', payload)),
-    );
+  login(payload: LoginPayload): Promise<Citizen> {
+    return apiCall(async () => {
+      const identifier = payload.identifier.trim();
+      const credentials = identifier.includes('@')
+        ? { email: identifier.toLowerCase() }
+        : { phone: normalizePhoneNumber(identifier) };
+      const { data, error } = await getSupabaseClient().auth.signInWithPassword({
+        ...credentials,
+        password: payload.password,
+      });
+      if (error) {
+        throw error;
+      }
+      if (!data.user || !data.session) {
+        throw new AppError('Sign-in did not return an active session.');
+      }
+      const user = await getCitizen(data.user);
+      return user;
+    });
   },
 
-  requestPasswordReset(phone: string): Promise<PasswordResetChallenge> {
-    return apiCall(() =>
-      IS_MOCK_MODE
-        ? mockAuthRequestPasswordReset(phone)
-        : unwrap<PasswordResetChallenge>(http.post('/auth/password/forgot', { phone })),
-    );
+  requestPasswordReset(emailInput: string): Promise<PasswordResetChallenge> {
+    return apiCall(async () => {
+      const email = emailInput.trim().toLowerCase();
+      const { error } = await getSupabaseClient().auth.resetPasswordForEmail(email);
+      if (error) {
+        throw error;
+      }
+      return {
+        email,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+      };
+    });
   },
 
-  resetPassword(resetId: string, code: string, newPassword: string): Promise<void> {
-    return apiCall(() =>
-      IS_MOCK_MODE
-        ? mockAuthResetPassword(resetId, code, newPassword)
-        : unwrap<void>(http.post('/auth/password/reset', { resetId, code, newPassword })),
-    );
+  resetPassword(emailInput: string, code: string, newPassword: string): Promise<void> {
+    return apiCall(async () => {
+      const client = getSupabaseClient();
+      const { error: verifyError } = await client.auth.verifyOtp({
+        email: emailInput.trim().toLowerCase(),
+        token: code,
+        type: 'recovery',
+      });
+      if (verifyError) {
+        throw verifyError;
+      }
+
+      const { error: updateError } = await client.auth.updateUser({ password: newPassword });
+      if (updateError) {
+        throw updateError;
+      }
+
+      const { error: signOutError } = await client.auth.signOut();
+      if (signOutError) {
+        throw signOutError;
+      }
+    });
   },
 
   me(): Promise<Citizen> {
-    return apiCall(() => (IS_MOCK_MODE ? mockAuthMe() : unwrap<Citizen>(http.get('/auth/me'))));
+    return apiCall(async () => {
+      const { data, error } = await getSupabaseClient().auth.getUser();
+      if (error) {
+        throw error;
+      }
+      if (!data.user) {
+        throw new AppError('You are not signed in.', { code: 'UNAUTHENTICATED' });
+      }
+      return getCitizen(data.user);
+    });
   },
 
   updateProfile(payload: UpdateProfilePayload): Promise<Citizen> {
-    return apiCall(() =>
-      IS_MOCK_MODE
-        ? mockUpdateProfile(payload)
-        : unwrap<Citizen>(http.patch('/auth/me', payload)),
-    );
+    return apiCall(async () => {
+      const client = getSupabaseClient();
+      const { data: userData, error: userError } = await client.auth.getUser();
+      if (userError) {
+        throw userError;
+      }
+      if (!userData.user) {
+        throw new AppError('You are not signed in.', { code: 'UNAUTHENTICATED' });
+      }
+
+      const updates = {
+        ...(payload.fullName !== undefined ? { full_name: payload.fullName } : {}),
+        ...(payload.email !== undefined ? { email: payload.email } : {}),
+        ...(payload.province !== undefined ? { province: payload.province } : {}),
+        ...(payload.district !== undefined ? { district: payload.district } : {}),
+        ...(payload.sector !== undefined ? { sector: payload.sector } : {}),
+        ...(payload.avatarUri !== undefined ? { avatar_url: payload.avatarUri } : {}),
+        ...(payload.language !== undefined ? { language: payload.language } : {}),
+        ...(payload.profileCompleted !== undefined
+          ? { profile_completed: payload.profileCompleted }
+          : {}),
+      };
+      const { error } = await client.from('profiles').update(updates).eq('id', userData.user.id);
+      if (error) {
+        throw error;
+      }
+      return getCitizen(userData.user);
+    });
   },
 
   changePassword(payload: ChangePasswordPayload): Promise<void> {
-    return apiCall(() =>
-      IS_MOCK_MODE
-        ? mockChangePassword(payload)
-        : unwrap<void>(http.post('/auth/password/change', payload)),
-    );
+    return apiCall(async () => {
+      const client = getSupabaseClient();
+      const { data, error: userError } = await client.auth.getUser();
+      if (userError) {
+        throw userError;
+      }
+      const credentials = data.user?.email
+        ? { email: data.user.email }
+        : data.user?.phone
+          ? { phone: data.user.phone }
+          : null;
+      if (!credentials) {
+        throw new AppError('Your account does not have a sign-in address for password verification.');
+      }
+
+      const { error: verifyError } = await client.auth.signInWithPassword({
+        ...credentials,
+        password: payload.currentPassword,
+      });
+      if (verifyError) {
+        throw verifyError;
+      }
+
+      const { error: updateError } = await client.auth.updateUser({
+        password: payload.newPassword,
+      });
+      if (updateError) {
+        throw updateError;
+      }
+    });
   },
 
   async logout(): Promise<void> {
-    if (IS_MOCK_MODE) {
-      return;
-    }
-    try {
-      await http.post('/auth/logout');
-    } catch {
-      // Local token removal is the source of truth for signing out.
+    const { error } = await getSupabaseClient().auth.signOut();
+    if (error) {
+      throw normalizeError(error);
     }
   },
 };

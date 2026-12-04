@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import MapView, { Marker, type Region } from 'react-native-maps';
 import * as Location from 'expo-location';
 import { Icon, TextInput } from 'react-native-paper';
 
 import { DEFAULT_MAP_DELTA, RWANDA_CENTER } from '@/constants/config';
 import { colors, radius, spacing } from '@/constants/theme';
+import { LocationMap } from '@/components/LocationMap';
 import {
   getResolvedCurrentLocation,
   reverseGeocodeLocation,
@@ -29,32 +29,27 @@ export function LocationPicker({
   height = 220,
   errorText,
 }: LocationPickerProps) {
-  const mapRef = useRef<MapView>(null);
   const [locating, setLocating] = useState(false);
   const [resolving, setResolving] = useState(false);
   const [search, setSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const region: Region = value
-    ? {
-        latitude: value.latitude,
-        longitude: value.longitude,
+  const latitude = value?.latitude;
+  const longitude = value?.longitude;
+  const region = useMemo(() => {
+    if (latitude !== undefined && longitude !== undefined) {
+      return {
+        latitude,
+        longitude,
         ...DEFAULT_MAP_DELTA,
-      }
-    : {
-        ...RWANDA_CENTER,
-        latitudeDelta: 0.16,
-        longitudeDelta: 0.16,
       };
-
-  useEffect(() => {
-    if (value) {
-      mapRef.current?.animateToRegion(
-        { latitude: value.latitude, longitude: value.longitude, ...DEFAULT_MAP_DELTA },
-        350,
-      );
     }
-  }, [value?.latitude, value?.longitude]);
+    return {
+      ...RWANDA_CENTER,
+      latitudeDelta: 0.16,
+      longitudeDelta: 0.16,
+    };
+  }, [latitude, longitude]);
 
   const resolvePoint = async (latitude: number, longitude: number) => {
     setResolving(true);
@@ -72,16 +67,12 @@ export function LocationPicker({
     try {
       const resolved = await getResolvedCurrentLocation();
       onChange(resolved);
-      mapRef.current?.animateToRegion(
-        { latitude: resolved.latitude, longitude: resolved.longitude, ...DEFAULT_MAP_DELTA },
-        400,
-      );
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : '';
       setError(
         message === 'LOCATION_PERMISSION_DENIED'
-          ? 'Location permission was denied. Tap the map to choose the incident location.'
-          : 'Unable to read your location. Tap the map to choose the incident location.',
+          ? 'Location permission was denied. Choose the incident location manually.'
+          : 'Unable to read your location. Choose the incident location manually.',
       );
     } finally {
       setLocating(false);
@@ -103,12 +94,8 @@ export function LocationPicker({
         return;
       }
       await resolvePoint(first.latitude, first.longitude);
-      mapRef.current?.animateToRegion(
-        { latitude: first.latitude, longitude: first.longitude, ...DEFAULT_MAP_DELTA },
-        400,
-      );
     } catch {
-      setError('Place search is unavailable. Tap the map to set the location.');
+      setError('Place search is unavailable. Set the location manually.');
     } finally {
       setResolving(false);
     }
@@ -141,35 +128,16 @@ export function LocationPicker({
       </View>
 
       <View style={[styles.mapWrap, { height }, errorText ? styles.mapError : null]}>
-        <MapView
-          ref={mapRef}
-          style={StyleSheet.absoluteFill}
-          initialRegion={region}
-          onPress={(event) => {
-            const { latitude, longitude } = event.nativeEvent.coordinate;
-            void resolvePoint(latitude, longitude);
-          }}
-          showsUserLocation
-          showsMyLocationButton={false}
-          toolbarEnabled={false}
-        >
-          {value ? (
-            <Marker
-              coordinate={{ latitude: value.latitude, longitude: value.longitude }}
-              draggable
-              onDragEnd={(event) => {
-                const { latitude, longitude } = event.nativeEvent.coordinate;
-                void resolvePoint(latitude, longitude);
-              }}
-              pinColor={colors.danger}
-            />
-          ) : null}
-        </MapView>
+        <LocationMap
+          region={region}
+          value={value}
+          onSelect={(point) => void resolvePoint(point.latitude, point.longitude)}
+        />
 
         <View style={styles.mapBadge}>
           <Icon source="gesture-tap" size={13} color={colors.primaryDark} />
           <AppText variant="caption" color={colors.primaryDark}>
-            Tap map or drag the pin
+            Choose incident location
           </AppText>
         </View>
 

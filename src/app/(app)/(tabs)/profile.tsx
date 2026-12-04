@@ -6,13 +6,13 @@ import { router } from 'expo-router';
 import { AppText } from '@/components/AppText';
 import { Avatar } from '@/components/Avatar';
 import { AppButton } from '@/components/Buttons';
-import { MockModeBanner } from '@/components/MockModeBanner';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { IS_MOCK_MODE } from '@/constants/config';
 import { colors, radius, spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useSettings } from '@/context/SettingsContext';
+import { useToast } from '@/context/ToastContext';
+import { getErrorMessage } from '@/utils/errors';
 import { formatDate, maskPhone } from '@/utils/format';
 
 type IconName = ComponentProps<typeof Icon>['source'];
@@ -20,6 +20,15 @@ type IconName = ComponentProps<typeof Icon>['source'];
 export default function ProfileScreen() {
   const { user, logout, refreshUser } = useAuth();
   const { t, language } = useSettings();
+  const { showToast } = useToast();
+
+  const refreshProfile = async () => {
+    try {
+      await refreshUser();
+    } catch (error) {
+      showToast(getErrorMessage(error), 'error');
+    }
+  };
 
   const confirmLogout = () => {
     Alert.alert(t('logout'), t('logoutConfirm'), [
@@ -37,30 +46,30 @@ export default function ProfileScreen() {
   return (
     <Screen
       contentContainerStyle={styles.content}
-      onRefresh={() => void refreshUser()}
+      onRefresh={() => void refreshProfile()}
       refreshing={false}
     >
       <ScreenHeader title={t('profile')} subtitle={t('myAccount')} />
-      <MockModeBanner compact />
-
       <View style={styles.profileCard}>
         <Avatar uri={user?.avatarUri} name={user?.fullName ?? 'Citizen'} size={76} />
         <View style={styles.profileCopy}>
           <AppText variant="h2" numberOfLines={2}>
             {user?.fullName ?? 'Citizen'}
           </AppText>
-          <AppText variant="small">{user ? maskPhone(user.phone) : ''}</AppText>
+          <AppText variant="small">
+            {user?.phone ? maskPhone(user.phone) : user?.email ?? ''}
+          </AppText>
           <View style={styles.verifiedRow}>
             <Icon
-              source={user?.phoneVerified ? 'check-decagram' : 'alert-circle-outline'}
+              source={user?.emailVerified ? 'check-decagram' : 'alert-circle-outline'}
               size={15}
-              color={user?.phoneVerified ? colors.success : colors.warning}
+              color={user?.emailVerified ? colors.success : colors.warning}
             />
             <AppText
               variant="caption"
-              color={user?.phoneVerified ? colors.success : colors.warning}
+              color={user?.emailVerified ? colors.success : colors.warning}
             >
-              {user?.phoneVerified ? t('verifiedAccount') : t('unverifiedAccount')}
+              {user?.emailVerified ? t('verifiedAccount') : t('unverifiedAccount')}
             </AppText>
           </View>
         </View>
@@ -118,7 +127,7 @@ export default function ProfileScreen() {
         <MenuRow
           icon="translate"
           label={t('language')}
-          value={language === 'rw' ? 'Kinyarwanda' : 'English'}
+          value={language === 'rw' ? 'Kinyarwanda' : language === 'sw' ? 'Kiswahili' : 'English'}
           onPress={() => router.push('/settings/language')}
         />
         <MenuRow
@@ -158,18 +167,6 @@ export default function ProfileScreen() {
         />
       </MenuGroup>
 
-      {IS_MOCK_MODE ? (
-        <MenuGroup title={t('developmentTools')}>
-          <MenuRow
-            icon="flask-outline"
-            label={t('demoConsole')}
-            value="DEVELOPMENT"
-            onPress={() => router.push('/demo/police-console')}
-            last
-          />
-        </MenuGroup>
-      ) : null}
-
       <Pressable
         onPress={confirmLogout}
         style={styles.logoutButton}
@@ -182,7 +179,7 @@ export default function ProfileScreen() {
       </Pressable>
 
       <AppText variant="caption" align="center" style={styles.version}>
-        MENYESHA SYSTEM · v1.0.0 {IS_MOCK_MODE ? '· DEVELOPMENT MOCK' : ''}
+        MENYESHA SYSTEM · v1.0.0
       </AppText>
     </Screen>
   );

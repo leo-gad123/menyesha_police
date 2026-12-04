@@ -6,7 +6,6 @@ import { router, useFocusEffect } from 'expo-router';
 import { AppText } from '@/components/AppText';
 import { AppButton } from '@/components/Buttons';
 import { EmptyState } from '@/components/EmptyState';
-import { MockModeBanner } from '@/components/MockModeBanner';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { colors, radius, spacing } from '@/constants/theme';
@@ -55,11 +54,13 @@ export default function RewardsScreen() {
       ]);
       if (walletResult.status === 'fulfilled') {
         setWallet(walletResult.value);
-      } else if (refresh) {
+      } else {
         showToast(getErrorMessage(walletResult.reason), 'error');
       }
       if (transactionsResult.status === 'fulfilled') {
         setTransactions(transactionsResult.value);
+      } else {
+        showToast(getErrorMessage(transactionsResult.reason), 'error');
       }
       setLoading(false);
       setRefreshing(false);
@@ -129,8 +130,6 @@ export default function RewardsScreen() {
         onRightPress={() => showToast(t('creditPolicyNote'))}
         rightAccessibilityLabel={t('rewardPolicy')}
       />
-      <MockModeBanner compact />
-
       {loading ? (
         <ActivityIndicator color={colors.primary} style={styles.loader} />
       ) : (

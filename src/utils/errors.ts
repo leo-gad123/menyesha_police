@@ -1,5 +1,3 @@
-import axios from 'axios';
-
 export class AppError extends Error {
   readonly code?: string;
   readonly status?: number;
@@ -14,44 +12,35 @@ export class AppError extends Error {
   }
 }
 
-interface ServerErrorShape {
-  message?: string;
-  error?: string;
-  code?: string;
-  errors?: Record<string, string[] | string>;
-}
-
 export function normalizeError(error: unknown): AppError {
   if (error instanceof AppError) {
     return error;
   }
 
-  if (axios.isAxiosError(error)) {
-    const data = error.response?.data as ServerErrorShape | string | undefined;
-    const serverMessage =
-      typeof data === 'string'
-        ? data
-        : data?.message ?? data?.error ?? data?.errors?.message?.toString();
-
-    if (!error.response) {
-      return new AppError('Cannot reach the MENYESHA server. Check your internet connection.', {
-        code: 'NETWORK',
-      });
-    }
-
-    if (error.code === 'ECONNABORTED') {
-      return new AppError('The request timed out. Please try again.', { code: 'TIMEOUT' });
-    }
-
-    return new AppError(serverMessage ?? 'The server could not complete this request.', {
-      status: error.response.status,
-      code: data && typeof data !== 'string' ? data.code : undefined,
-      details: data,
-    });
-  }
-
   if (error instanceof Error) {
-    return new AppError(error.message);
+    const metadata =
+      typeof error === 'object' && error !== null
+        ? (error as { code?: unknown; status?: unknown })
+        : {};
+    const networkFailure =
+      error.name === 'TypeError' ||
+      error.name === 'AuthRetryableFetchError' ||
+      metadata.code === 'NETWORK';
+    return new AppError(
+      networkFailure
+        ? 'Cannot reach the MENYESHA service. Check your internet connection and try again.'
+        : error.message,
+      {
+        code:
+          typeof metadata.code === 'string'
+            ? metadata.code
+            : networkFailure
+              ? 'NETWORK'
+              : undefined,
+        status: typeof metadata.status === 'number' ? metadata.status : undefined,
+        details: error,
+      },
+    );
   }
 
   return new AppError('Something went wrong. Please try again.');
