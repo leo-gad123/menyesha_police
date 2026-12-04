@@ -51,6 +51,10 @@ const en = {
   haveAccount: 'Already have an account?',
   forgotPassword: 'Forgot password?',
   sendCode: 'Send code',
+  sendingCode: 'Sending 6-digit code...',
+  codeSent: 'If an account exists for this email, we sent a reset code. Check your inbox and spam folder.',
+  resetCodeHelp:
+    'We will email a 6-digit code. Delivery may take a few minutes; check your spam folder too.',
   verify: 'Verify',
   resendCode: 'Resend code',
   verifyEmail: 'Verify your email',
@@ -182,6 +186,7 @@ const en = {
   openMap: 'Open in maps',
   profileInformation: 'Profile information',
   accountInformation: 'Account information',
+  profileContactHint: 'Email and phone sign-in details cannot be changed here.',
   memberSince: 'Member since',
   verifiedAccount: 'Verified account',
   unverifiedAccount: 'Unverified account',
@@ -303,6 +308,11 @@ const rw: Partial<Record<TranslationKey, string>> = {
   haveAccount: 'Usanzwe ufite konti?',
   forgotPassword: 'Wibagiwe ijambo ry’ibanga?',
   sendCode: 'Ohereza kode',
+  sendingCode: 'Turimo kohereza kode y’imibare 6...',
+  codeSent:
+    'Niba iyi imeri ifite konti, twohereje kode yo guhindura ijambo ry’ibanga. Reba imeri n’ubutumwa budakenewe.',
+  resetCodeHelp:
+    'Tuzohereza kode y’imibare 6 kuri imeri. Bishobora gutwara iminota mike; reba n’ubutumwa budakenewe.',
   verify: 'Emeza',
   resendCode: 'Ongera wohereze kode',
   verifyEmail: 'Emeza imeyili yawe',
@@ -434,6 +444,7 @@ const rw: Partial<Record<TranslationKey, string>> = {
   openMap: 'Fungura ikarita',
   profileInformation: 'Amakuru y’umwirondoro',
   accountInformation: 'Amakuru ya konti',
+  profileContactHint: 'Imeyili na telefone byo kwinjira ntibihindurirwa hano.',
   memberSince: 'Yiyandikishije',
   verifiedAccount: 'Konti yemejwe',
   unverifiedAccount: 'Konti itaremezwa',
@@ -553,6 +564,11 @@ const sw: Partial<Record<TranslationKey, string>> = {
   haveAccount: 'Tayari una akaunti?',
   forgotPassword: 'Umesahau nenosiri?',
   sendCode: 'Tuma msimbo',
+  sendingCode: 'Inatuma msimbo wa tarakimu 6...',
+  codeSent:
+    'Ikiwa akaunti inatumia barua pepe hii, tumetuma msimbo wa kubadilisha nenosiri. Angalia kikasha na folda ya barua taka.',
+  resetCodeHelp:
+    'Tutakutumia msimbo wa tarakimu 6 kwa barua pepe. Huenda ikachukua dakika chache; angalia pia folda ya barua taka.',
   verify: 'Thibitisha',
   resendCode: 'Tuma msimbo tena',
   verifyEmail: 'Thibitisha barua pepe yako',
@@ -684,6 +700,7 @@ const sw: Partial<Record<TranslationKey, string>> = {
   openMap: 'Fungua kwenye ramani',
   profileInformation: 'Taarifa za wasifu',
   accountInformation: 'Taarifa za akaunti',
+  profileContactHint: 'Barua pepe na simu za kuingia haziwezi kubadilishwa hapa.',
   memberSince: 'Mwanachama tangu',
   verifiedAccount: 'Akaunti iliyothibitishwa',
   unverifiedAccount: 'Akaunti ambayo haijathibitishwa',

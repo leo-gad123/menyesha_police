@@ -9,6 +9,20 @@ const EVIDENCE_DIRECTORY = FileSystem.documentDirectory
   ? `${FileSystem.documentDirectory}menyesha-evidence/`
   : null;
 
+const EVIDENCE_IMAGE_MIME_TYPES: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  heic: 'image/heic',
+  heif: 'image/heif',
+  avif: 'image/avif',
+  gif: 'image/gif',
+  bmp: 'image/bmp',
+  tif: 'image/tiff',
+  tiff: 'image/tiff',
+};
+
 async function ensureEvidenceDirectory(): Promise<void> {
   if (!EVIDENCE_DIRECTORY) {
     return;
@@ -19,20 +33,52 @@ async function ensureEvidenceDirectory(): Promise<void> {
   }
 }
 
-function getExtension(uri: string): string {
-  const cleanUri = uri.split('?')[0] ?? uri;
-  const extension = cleanUri.split('.').pop()?.toLowerCase();
-  if (extension && ['jpg', 'jpeg', 'png', 'webp', 'heic'].includes(extension)) {
-    return extension === 'jpeg' ? 'jpg' : extension;
+export function getEvidenceExtension(value: string): string | undefined {
+  const cleanValue = value.split('?')[0] ?? value;
+  const extension = cleanValue.split('.').pop()?.toLowerCase();
+  return extension && Object.hasOwn(EVIDENCE_IMAGE_MIME_TYPES, extension)
+    ? extension === 'jpeg'
+      ? 'jpg'
+      : extension
+    : undefined;
+}
+
+export function getEvidenceMimeType(value: string): string | undefined {
+  const extension = getEvidenceExtension(value);
+  return extension ? EVIDENCE_IMAGE_MIME_TYPES[extension] : undefined;
+}
+
+export function normalizeEvidenceMimeType(mimeType?: string | null): string | undefined {
+  const normalized = mimeType?.split(';')[0]?.trim().toLowerCase();
+  if (normalized === 'image/jpg') {
+    return 'image/jpeg';
   }
-  return 'jpg';
+  return normalized && Object.values(EVIDENCE_IMAGE_MIME_TYPES).includes(normalized)
+    ? normalized
+    : undefined;
+}
+
+export function getEvidenceExtensionForMimeType(mimeType: string): string | undefined {
+  const normalized = normalizeEvidenceMimeType(mimeType);
+  if (!normalized) {
+    return undefined;
+  }
+  return Object.entries(EVIDENCE_IMAGE_MIME_TYPES).find(
+    ([extension, value]) => value === normalized && extension !== 'jpeg' && extension !== 'tiff',
+  )?.[0];
+}
+
+function getExtension(value: string): string {
+  return getEvidenceExtension(value) ?? 'jpg';
 }
 
 export function buildPhotoFromUri(uri: string, extra?: Partial<ReportPhoto>): ReportPhoto {
   return {
     id: createLocalId('photo'),
     uri,
-    mimeType: extra?.mimeType ?? `image/${getExtension(uri)}`,
+    mimeType:
+      normalizeEvidenceMimeType(extra?.mimeType) ??
+      getEvidenceMimeType(extra?.fileName ?? uri),
     width: extra?.width,
     height: extra?.height,
     fileName: extra?.fileName ?? `evidence-${Date.now()}.${getExtension(uri)}`,

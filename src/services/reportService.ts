@@ -1,4 +1,6 @@
 import * as Crypto from 'expo-crypto';
+import { File as ExpoFile } from 'expo-file-system';
+import { Platform } from 'react-native';
 
 import type {
   CreateReportInput,
@@ -14,6 +16,12 @@ import type {
 import { AppError, normalizeError } from '@/utils/errors';
 import { distanceInKm } from '@/utils/geo';
 
+import {
+  getEvidenceExtension,
+  getEvidenceExtensionForMimeType,
+  getEvidenceMimeType,
+  normalizeEvidenceMimeType,
+} from './imageService';
 import { getSupabaseClient } from './supabase';
 
 const REPORT_STATUSES: ReportStatus[] = [
@@ -287,21 +295,40 @@ async function uploadPhoto(photo: ReportPhoto, userId: string): Promise<{
   height: number | null;
   file_name: string;
 }> {
-  const response = await fetch(photo.uri);
-  if (!response.ok) {
-    throw new Error(`Could not read evidence photo ${photo.fileName ?? ''}.`);
+  let fileBody: Blob | ArrayBuffer;
+  let fileMimeType: string | undefined;
+  if (Platform.OS === 'web') {
+    const response = await fetch(photo.uri);
+    if (!response.ok) {
+      throw new Error(`Could not read evidence photo ${photo.fileName ?? ''}.`);
+    }
+    const blob = await response.blob();
+    fileBody = blob;
+    fileMimeType = blob.type;
+  } else {
+    const localFile = new ExpoFile(photo.uri);
+    if (!localFile.exists || localFile.size === 0) {
+      throw new Error(`Could not read evidence photo ${photo.fileName ?? ''}.`);
+    }
+    fileBody = await localFile.arrayBuffer();
+    fileMimeType = localFile.type;
   }
-  const file = await response.blob();
-  const fileExtension = photo.fileName?.split('.').pop()?.toLowerCase();
+  const mimeType =
+    normalizeEvidenceMimeType(photo.mimeType) ??
+    normalizeEvidenceMimeType(fileMimeType) ??
+    getEvidenceMimeType(photo.fileName ?? photo.uri);
+  if (!mimeType) {
+    throw new Error('Unsupported evidence photo format. Choose a standard image file.');
+  }
   const extension =
-    fileExtension && ['jpg', 'jpeg', 'png', 'webp', 'heic'].includes(fileExtension)
-      ? fileExtension
-      : 'jpg';
+    getEvidenceExtensionForMimeType(mimeType) ??
+    getEvidenceExtension(photo.fileName ?? photo.uri) ??
+    'jpg';
   const storagePath = `${userId}/evidence/${Crypto.randomUUID()}.${extension}`;
   const { error } = await getSupabaseClient()
     .storage.from('report-evidence')
-    .upload(storagePath, file, {
-      contentType: photo.mimeType ?? file.type ?? 'image/jpeg',
+    .upload(storagePath, fileBody, {
+      contentType: mimeType,
       upsert: false,
     });
   if (error) {
@@ -310,7 +337,7 @@ async function uploadPhoto(photo: ReportPhoto, userId: string): Promise<{
 
   return {
     storage_path: storagePath,
-    mime_type: photo.mimeType ?? file.type ?? 'image/jpeg',
+    mime_type: mimeType,
     width: photo.width ?? null,
     height: photo.height ?? null,
     file_name: photo.fileName ?? `evidence.${extension}`,
