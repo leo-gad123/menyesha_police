@@ -9,7 +9,7 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { loadCitizens, setAccountStatus } from '@/lib/adminService';
+import { deleteCitizen, loadCitizens, setAccountStatus } from '@/lib/adminService';
 import { errorMessage } from '@/lib/errors';
 import type { AdminCitizen } from '@/types';
 
@@ -22,6 +22,7 @@ export function CitizensPage() {
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState('');
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -56,6 +57,26 @@ export function CitizensPage() {
     }
   };
 
+  const removeCitizen = async (citizen: AdminCitizen) => {
+    const confirmed = window.confirm(t('confirmDeleteCitizen', {
+      name: citizen.full_name || citizen.email || citizen.id,
+    }));
+    if (!confirmed) return;
+
+    setSavingId(citizen.id);
+    setError('');
+    setSuccess('');
+    try {
+      await deleteCitizen(citizen.id);
+      setSuccess(t('citizenDeleted'));
+      await load();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setSavingId('');
+    }
+  };
+
   const canManage = can('citizens.manage');
 
   return (
@@ -75,6 +96,7 @@ export function CitizensPage() {
         <Button variant="secondary" size="sm" onClick={() => void load()} disabled={loading}>{t('refresh')}</Button>
       </div>
       {error ? <PageFeedback error={error} onRetry={() => void load()} /> : null}
+      {success ? <p className="form-message form-success" role="status">{success}</p> : null}
       {loading && !citizens.length ? <LoadingState /> : citizens.length ? (
         <Card>
           <div className="data-table-wrap" style={{ border: 0, borderRadius: 0 }}>
@@ -91,14 +113,24 @@ export function CitizensPage() {
                   <td><StatusBadge status={citizen.account_status} /></td>
                   {canManage ? (
                     <td>
-                      <Button
-                        size="sm"
-                        variant={citizen.account_status === 'active' ? 'destructive' : 'default'}
-                        disabled={savingId === citizen.id}
-                        onClick={() => void toggleAccount(citizen)}
-                      >
-                        {citizen.account_status === 'active' ? t('suspend') : t('restore')}
-                      </Button>
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          variant={citizen.account_status === 'active' ? 'destructive' : 'default'}
+                          disabled={savingId === citizen.id}
+                          onClick={() => void toggleAccount(citizen)}
+                        >
+                          {citizen.account_status === 'active' ? t('suspend') : t('restore')}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          disabled={savingId === citizen.id}
+                          onClick={() => void removeCitizen(citizen)}
+                        >
+                          {t('deleteAccount')}
+                        </Button>
+                      </div>
                     </td>
                   ) : null}
                 </tr>

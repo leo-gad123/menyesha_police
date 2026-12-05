@@ -17,7 +17,8 @@ import {
 } from '@/constants/categories';
 import {
   MAX_DESCRIPTION_LENGTH,
-  MAX_EVIDENCE_PHOTOS,
+  MAX_EVIDENCE_ITEMS,
+  MAX_EVIDENCE_VIDEO_SECONDS,
   MIN_DESCRIPTION_LENGTH,
 } from '@/constants/config';
 import { colors, radius, spacing } from '@/constants/theme';
@@ -25,7 +26,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useNetwork } from '@/context/NetworkContext';
 import { useSettings } from '@/context/SettingsContext';
 import { useToast } from '@/context/ToastContext';
-import { buildPhotoFromUri, persistEvidencePhoto, removePersistedPhoto } from '@/services/imageService';
+import { buildPhotoFromUri, isVideoMimeType, persistEvidencePhoto, removePersistedPhoto } from '@/services/imageService';
 import { offlineQueue } from '@/services/offlineQueue';
 import { reportService } from '@/services/reportService';
 import { getJson, removeKey, setJson, storageKeys } from '@/services/storage';
@@ -135,8 +136,55 @@ export default function ReportScreen() {
 
   const priority = category ? getPriorityForIncident(category, timing) : 'minor';
 
+  const addAssets = async (assets: ImagePicker.ImagePickerAsset[]) => {
+    const remaining = MAX_EVIDENCE_ITEMS - photos.length;
+    if (remaining <= 0) {
+      showToast(t('maxPhotos'));
+      return;
+    }
+    let rejectedForLength = false;
+    const accepted: ReportPhoto[] = [];
+    for (const asset of assets) {
+      if (accepted.length >= remaining) {
+        break;
+      }
+      const mediaType =
+        asset.type === 'video' || isVideoMimeType(asset.mimeType) ? 'video' : 'photo';
+      const durationSeconds =
+        mediaType === 'video' && typeof asset.duration === 'number' && asset.duration > 0
+          ? Math.round(asset.duration / 100) / 10
+          : undefined;
+      if (
+        mediaType === 'video' &&
+        durationSeconds !== undefined &&
+        durationSeconds > MAX_EVIDENCE_VIDEO_SECONDS
+      ) {
+        rejectedForLength = true;
+        continue;
+      }
+      accepted.push(
+        await persistEvidencePhoto(
+          buildPhotoFromUri(asset.uri, {
+            width: asset.width,
+            height: asset.height,
+            mimeType: asset.mimeType,
+            fileName: asset.fileName ?? undefined,
+            mediaType,
+            durationSeconds,
+          }),
+        ),
+      );
+    }
+    if (rejectedForLength) {
+      showToast(t('videoTooLong'), 'error');
+    }
+    if (accepted.length > 0) {
+      setPhotos((current) => [...current, ...accepted].slice(0, MAX_EVIDENCE_ITEMS));
+    }
+  };
+
   const pickFromCamera = async () => {
-    if (photos.length >= MAX_EVIDENCE_PHOTOS) {
+    if (photos.length >= MAX_EVIDENCE_ITEMS) {
       showToast(t('maxPhotos'));
       return;
     }
@@ -153,20 +201,33 @@ export default function ReportScreen() {
     if (result.canceled || !result.assets[0]) {
       return;
     }
-    const asset = result.assets[0];
-    const photo = await persistEvidencePhoto(
-      buildPhotoFromUri(asset.uri, {
-        width: asset.width,
-        height: asset.height,
-        mimeType: asset.mimeType,
-        fileName: asset.fileName ?? undefined,
-      }),
-    );
-    setPhotos((current) => [...current, photo].slice(0, MAX_EVIDENCE_PHOTOS));
+    await addAssets(result.assets.slice(0, 1));
+  };
+
+  const recordVideo = async () => {
+    if (photos.length >= MAX_EVIDENCE_ITEMS) {
+      showToast(t('maxPhotos'));
+      return;
+    }
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      showToast(t('cameraPermissionDenied'), 'error');
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['videos'],
+      videoMaxDuration: MAX_EVIDENCE_VIDEO_SECONDS,
+      videoQuality: ImagePicker.UIImagePickerControllerQualityType.Medium,
+      cameraType: ImagePicker.CameraType.back,
+    });
+    if (result.canceled || !result.assets[0]) {
+      return;
+    }
+    await addAssets(result.assets.slice(0, 1));
   };
 
   const pickFromGallery = async () => {
-    if (photos.length >= MAX_EVIDENCE_PHOTOS) {
+    if (photos.length >= MAX_EVIDENCE_ITEMS) {
       showToast(t('maxPhotos'));
       return;
     }
@@ -176,27 +237,15 @@ export default function ReportScreen() {
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
+      mediaTypes: ['images', 'videos'],
       allowsMultipleSelection: true,
-      selectionLimit: MAX_EVIDENCE_PHOTOS - photos.length,
+      selectionLimit: MAX_EVIDENCE_ITEMS - photos.length,
       quality: 0.72,
     });
     if (result.canceled) {
       return;
     }
-    const persisted = await Promise.all(
-      result.assets.map((asset) =>
-        persistEvidencePhoto(
-          buildPhotoFromUri(asset.uri, {
-            width: asset.width,
-            height: asset.height,
-            mimeType: asset.mimeType,
-            fileName: asset.fileName ?? undefined,
-          }),
-        ),
-      ),
-    );
-    setPhotos((current) => [...current, ...persisted].slice(0, MAX_EVIDENCE_PHOTOS));
+    await addAssets(result.assets);
   };
 
   const removePhoto = (photo: ReportPhoto) => {
@@ -431,24 +480,35 @@ export default function ReportScreen() {
         <View style={styles.sectionHeader}>
           <AppText variant="h3">{t('evidence')}</AppText>
           <AppText variant="small">
-            {photos.length}/{MAX_EVIDENCE_PHOTOS}
+            {photos.length}/{MAX_EVIDENCE_ITEMS}
           </AppText>
         </View>
         <View style={styles.photoGrid}>
           {photos.map((photo) => (
             <View key={photo.id} style={styles.photoWrap}>
-              <Image source={{ uri: photo.uri }} style={styles.photo} contentFit="cover" />
+              {photo.mediaType === 'video' ? (
+                <View style={styles.videoTile}>
+                  <Icon source="play-circle" size={30} color={colors.white} />
+                  {photo.durationSeconds ? (
+                    <AppText variant="caption" color={colors.white}>
+                      {formatDuration(photo.durationSeconds)}
+                    </AppText>
+                  ) : null}
+                </View>
+              ) : (
+                <Image source={{ uri: photo.uri }} style={styles.photo} contentFit="cover" />
+              )}
               <IconButton
                 icon="close"
                 size={14}
                 iconColor={colors.white}
                 style={styles.removePhoto}
                 onPress={() => removePhoto(photo)}
-                accessibilityLabel="Remove photo"
+                accessibilityLabel={t('removeEvidence')}
               />
             </View>
           ))}
-          {photos.length < MAX_EVIDENCE_PHOTOS ? (
+          {photos.length < MAX_EVIDENCE_ITEMS ? (
             <Pressable style={styles.addPhoto} onPress={() => void pickFromCamera()}>
               <Icon source="camera-plus-outline" size={26} color={colors.primary} />
               <AppText variant="caption" color={colors.primary}>
@@ -460,6 +520,9 @@ export default function ReportScreen() {
         <View style={styles.photoActions}>
           <AppButton mode="outlined" compact onPress={() => void pickFromCamera()} icon="camera-outline">
             {t('takePhoto')}
+          </AppButton>
+          <AppButton mode="outlined" compact onPress={() => void recordVideo()} icon="video-outline">
+            {t('recordVideo')}
           </AppButton>
           <AppButton mode="outlined" compact onPress={() => void pickFromGallery()} icon="image-multiple-outline">
             {t('gallery')}

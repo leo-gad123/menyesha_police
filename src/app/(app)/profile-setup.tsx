@@ -15,8 +15,7 @@ import { getDistrictsForProvince, getSectorsForDistrict, PROVINCES } from '@/con
 import { useAuth } from '@/context/AuthContext';
 import { useSettings } from '@/context/SettingsContext';
 import { useToast } from '@/context/ToastContext';
-import { persistEvidencePhoto } from '@/services/imageService';
-import { buildPhotoFromUri } from '@/services/imageService';
+import { buildPhotoFromUri, persistEvidencePhoto } from '@/services/imageService';
 import { getErrorMessage } from '@/utils/errors';
 import { isValidFullName } from '@/utils/validation';
 

@@ -7,7 +7,9 @@ export const POLICE_EMERGENCY_NUMBER =
 export const SUPPORT_EMAIL = 'support@menyesha.rw';
 export const PRIVACY_EMAIL = 'privacy@menyesha.rw';
 
-export const MAX_EVIDENCE_PHOTOS = 4;
+export const MAX_EVIDENCE_ITEMS = 4;
+export const MAX_EVIDENCE_PHOTOS = MAX_EVIDENCE_ITEMS;
+export const MAX_EVIDENCE_VIDEO_SECONDS = 30;
 export const MIN_DESCRIPTION_LENGTH = 25;
 export const MAX_DESCRIPTION_LENGTH = 1_200;
 export const OTP_LENGTH = 6;

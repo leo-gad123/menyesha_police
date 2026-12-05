@@ -17,16 +17,16 @@ import { AppButton } from '@/components/Buttons';
 import { AppText } from '@/components/AppText';
 import { AppLogo } from '@/components/AppLogo';
 import type { TranslationKey } from '@/constants/i18n';
-import { colors, radius, spacing } from '@/constants/theme';
+import { colors, spacing } from '@/constants/theme';
 import { useSettings } from '@/context/SettingsContext';
 
 type IconName = ComponentProps<typeof Icon>['source'];
 
-const SLIDES: Array<{
+const SLIDES: {
   titleKey: TranslationKey;
   bodyKey: TranslationKey;
   icon: IconName;
-}> = [
+}[] = [
   { titleKey: 'onboarding1Title', bodyKey: 'onboarding1Body', icon: 'shield-alert-outline' },
   { titleKey: 'onboarding2Title', bodyKey: 'onboarding2Body', icon: 'map-marker-radius-outline' },
   { titleKey: 'onboarding3Title', bodyKey: 'onboarding3Body', icon: 'progress-check' },

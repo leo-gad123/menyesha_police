@@ -90,6 +90,8 @@ type ReportPhotoRow = {
   width: number | null;
   height: number | null;
   file_name: string;
+  media_type: string;
+  duration_seconds: number | null;
   created_at: string;
 };
 

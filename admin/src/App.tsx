@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense, type ReactNode } from 'react';
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 
 import { AdminAuthProvider, useAdminAuth } from '@/auth/AdminAuthContext';
 import { AdminLayout } from '@/components/AdminLayout';
@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 
 const AnalyticsPage = lazy(() => import('@/pages/AnalyticsPage').then((module) => ({ default: module.AnalyticsPage })));
 const AnnouncementsPage = lazy(() => import('@/pages/AnnouncementsPage').then((module) => ({ default: module.AnnouncementsPage })));
+const AssignedReportsPage = lazy(() => import('@/pages/AssignedReportsPage').then((module) => ({ default: module.AssignedReportsPage })));
 const AuditPage = lazy(() => import('@/pages/AuditPage').then((module) => ({ default: module.AuditPage })));
 const CitizensPage = lazy(() => import('@/pages/CitizensPage').then((module) => ({ default: module.CitizensPage })));
 const DashboardPage = lazy(() => import('@/pages/DashboardPage').then((module) => ({ default: module.DashboardPage })));
@@ -40,6 +41,43 @@ function RequireAdmin() {
   return identity ? <Outlet /> : <Navigate to="/login" replace />;
 }
 
+function RequireAdminRole() {
+  const { identity } = useAdminAuth();
+  return identity?.role === 'police_officer'
+    ? <Navigate to="/officer/reports" replace />
+    : <Outlet />;
+}
+
+function RequireOfficer() {
+  const { identity } = useAdminAuth();
+  return identity?.role === 'police_officer'
+    ? <Outlet />
+    : <Navigate to="/" replace />;
+}
+
+function AccessDenied() {
+  const { t } = useTranslation();
+  return (
+    <section className="empty-state" role="alert">
+      <h2>{t('accessDenied')}</h2>
+      <p>{t('accessDeniedDescription')}</p>
+      <Link className="text-button" to="/">{t('backToDashboard')}</Link>
+    </section>
+  );
+}
+
+/** Renders a page only when the signed-in role holds the required permission. */
+function PermissionGate({ permission, children }: { permission: string; children: ReactNode }) {
+  const { can } = useAdminAuth();
+  return can(permission) ? <>{children}</> : <AccessDenied />;
+}
+
+/** Renders a page when the signed-in role holds at least one of the permissions. */
+function AnyPermissionGate({ permissions, children }: { permissions: string[]; children: ReactNode }) {
+  const { canAny } = useAdminAuth();
+  return canAny(permissions) ? <>{children}</> : <AccessDenied />;
+}
+
 function AdminRoutes() {
   const { t } = useTranslation();
   return (
@@ -50,17 +88,22 @@ function AdminRoutes() {
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route element={<RequireAdmin />}>
             <Route element={<AdminLayout />}>
-              <Route index element={<DashboardPage />} />
-              <Route path="reports" element={<ReportsPage />} />
-              <Route path="stations" element={<StationsPage />} />
-              <Route path="officers" element={<OfficersPage />} />
-              <Route path="citizens" element={<CitizensPage />} />
-              <Route path="map" element={<MapPage />} />
-              <Route path="finance" element={<FinancePage />} />
-              <Route path="analytics" element={<AnalyticsPage />} />
-              <Route path="announcements" element={<AnnouncementsPage />} />
-              <Route path="settings" element={<SettingsPage />} />
-              <Route path="audit" element={<AuditPage />} />
+              <Route element={<RequireOfficer />}>
+                <Route path="officer/reports" element={<AssignedReportsPage />} />
+              </Route>
+              <Route element={<RequireAdminRole />}>
+                <Route index element={<PermissionGate permission="dashboard.view"><DashboardPage /></PermissionGate>} />
+                <Route path="reports" element={<PermissionGate permission="reports.view"><ReportsPage /></PermissionGate>} />
+                <Route path="stations" element={<PermissionGate permission="stations.view"><StationsPage /></PermissionGate>} />
+                <Route path="officers" element={<PermissionGate permission="officers.view"><OfficersPage /></PermissionGate>} />
+                <Route path="citizens" element={<PermissionGate permission="citizens.view"><CitizensPage /></PermissionGate>} />
+                <Route path="map" element={<PermissionGate permission="reports.view"><MapPage /></PermissionGate>} />
+                <Route path="finance" element={<PermissionGate permission="finance.view"><FinancePage /></PermissionGate>} />
+                <Route path="analytics" element={<PermissionGate permission="analytics.view"><AnalyticsPage /></PermissionGate>} />
+                <Route path="announcements" element={<PermissionGate permission="announcements.manage"><AnnouncementsPage /></PermissionGate>} />
+                <Route path="settings" element={<AnyPermissionGate permissions={['settings.manage', 'admins.manage']}><SettingsPage /></AnyPermissionGate>} />
+                <Route path="audit" element={<PermissionGate permission="audit.view"><AuditPage /></PermissionGate>} />
+              </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Route>

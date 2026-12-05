@@ -16,7 +16,8 @@ export type AdminRole =
   | 'super_admin'
   | 'system_admin'
   | 'operations_admin'
-  | 'finance_admin';
+  | 'finance_admin'
+  | 'police_officer';
 export type DashboardLanguage = 'en' | 'rw' | 'sw';
 
 interface AdminIdentity {
@@ -25,6 +26,8 @@ interface AdminIdentity {
   role: AdminRole;
   permissions: string[];
   language: DashboardLanguage;
+  officerId?: string;
+  stationId?: string;
 }
 
 interface AdminAuthContextValue {
@@ -32,12 +35,27 @@ interface AdminAuthContextValue {
   identity: AdminIdentity | null;
   session: Session | null;
   authError: string | null;
-  signIn(email: string, password: string): Promise<void>;
+  signIn(email: string, password: string): Promise<AdminIdentity>;
   signOut(): Promise<void>;
   requestPasswordReset(email: string): Promise<void>;
   updatePassword(password: string): Promise<void>;
   updateLanguage(language: DashboardLanguage): Promise<void>;
   can(permission: string): boolean;
+  canAny(permissions: string[]): boolean;
+}
+
+/** Landing route for each authenticated role. */
+export function roleHomePath(role: AdminRole): string {
+  switch (role) {
+    case 'police_officer':
+      return '/officer/reports';
+    case 'finance_admin':
+      return '/finance';
+    case 'operations_admin':
+      return '/reports';
+    default:
+      return '/';
+  }
 }
 
 const AdminAuthContext = createContext<AdminAuthContextValue | null>(null);
@@ -72,7 +90,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
 
     try {
       const client = getSupabaseClient();
-      const [membershipResult, permissionsResult, profileResult] = await Promise.all([
+      const [membershipResult, permissionsResult, profileResult, officerResult] = await Promise.all([
         client
           .from('admin_memberships')
           .select('role, active')
@@ -84,28 +102,46 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
           .select('language')
           .eq('id', nextSession.user.id)
           .maybeSingle(),
+        client
+          .from('officers')
+          .select('id, account_status, station_id')
+          .eq('auth_user_id', nextSession.user.id)
+          .maybeSingle(),
       ]);
       if (membershipResult.error) throw membershipResult.error;
       if (permissionsResult.error) throw permissionsResult.error;
       if (profileResult.error) throw profileResult.error;
+      if (officerResult.error) throw officerResult.error;
       const membership = membershipResult.data;
-      if (!membership || !membership.active || !isAdminRole(membership.role)) {
+      const language = isDashboardLanguage(profileResult.data?.language)
+        ? profileResult.data.language
+        : 'en';
+      let nextIdentity: AdminIdentity | null = null;
+      if (membership?.active && isAdminRole(membership.role)) {
+        nextIdentity = {
+          userId: nextSession.user.id,
+          email: nextSession.user.email ?? '',
+          role: membership.role,
+          permissions: permissionsResult.data.map((item) => item.permission),
+          language,
+        };
+      } else if (officerResult.data?.account_status === 'active') {
+        nextIdentity = {
+          userId: nextSession.user.id,
+          email: nextSession.user.email ?? '',
+          role: 'police_officer',
+          permissions: ['officer.reports.view', 'officer.reports.manage'],
+          language,
+          officerId: officerResult.data.id,
+          stationId: officerResult.data.station_id ?? undefined,
+        };
+      }
+      if (!nextIdentity) {
         setIdentity(null);
         setAuthError('notAuthorized');
         setInitializing(false);
         return null;
       }
-
-      const language = isDashboardLanguage(profileResult.data?.language)
-        ? profileResult.data.language
-        : 'en';
-      const nextIdentity: AdminIdentity = {
-        userId: nextSession.user.id,
-        email: nextSession.user.email ?? '',
-        role: membership.role,
-        permissions: permissionsResult.data.map((item) => item.permission),
-        language,
-      };
       setIdentity(nextIdentity);
       await i18n.changeLanguage(language);
       return nextIdentity;
@@ -154,8 +190,9 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       const loadedIdentity = await loadIdentity(data.session);
       if (!loadedIdentity) {
         await getSupabaseClient().auth.signOut();
-        throw new Error('This account is not authorized to access the police dashboard.');
+        throw new Error('This account is not authorized to access the police or officer dashboard.');
       }
+      return loadedIdentity;
     },
     [loadIdentity],
   );
@@ -197,6 +234,13 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     [identity],
   );
 
+  const canAny = useCallback(
+    (permissions: string[]) =>
+      identity?.role === 'super_admin' ||
+      permissions.some((permission) => identity?.permissions.includes(permission) === true),
+    [identity],
+  );
+
   const value = useMemo(
     () => ({
       initializing,
@@ -209,6 +253,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       updatePassword,
       updateLanguage,
       can,
+      canAny,
     }),
     [
       initializing,
@@ -221,6 +266,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       updatePassword,
       updateLanguage,
       can,
+      canAny,
     ],
   );
 

@@ -93,6 +93,8 @@ export interface GeoPoint {
   longitude: number;
 }
 
+export type EvidenceMediaType = 'photo' | 'video';
+
 export interface ReportPhoto {
   id: string;
   uri: string;
@@ -100,6 +102,9 @@ export interface ReportPhoto {
   width?: number;
   height?: number;
   fileName?: string;
+  mediaType?: EvidenceMediaType;
+  /** Duration in seconds. Only set for video evidence. */
+  durationSeconds?: number;
 }
 
 export interface ReportTimelineEvent {

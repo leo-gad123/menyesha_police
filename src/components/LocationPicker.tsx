@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import * as Location from 'expo-location';
 import { Icon, TextInput } from 'react-native-paper';
 
@@ -85,6 +85,10 @@ export function LocationPicker({
       return;
     }
     setError(null);
+    if (Platform.OS === 'web') {
+      setError('Place search is unavailable. Set the location manually.');
+      return;
+    }
     setResolving(true);
     try {
       const results = await Location.geocodeAsync(query);

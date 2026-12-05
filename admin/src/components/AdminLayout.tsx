@@ -17,27 +17,28 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
 import badgeUrl from '../../../assets/icon.png';
-import { useAdminAuth } from '@/auth/AdminAuthContext';
+import { roleHomePath, useAdminAuth } from '@/auth/AdminAuthContext';
 import type { DashboardLanguage } from '@/auth/AdminAuthContext';
 import { Button } from '@/components/ui/button';
 import { errorMessage } from '@/lib/errors';
 
 const navigation = [
-  { to: '/', label: 'overview', icon: LayoutDashboard, permission: 'dashboard.view' },
-  { to: '/reports', label: 'reports', icon: ClipboardList, permission: 'reports.view' },
-  { to: '/stations', label: 'stations', icon: Building2, permission: 'stations.view' },
-  { to: '/officers', label: 'officers', icon: UserRoundCog, permission: 'officers.view' },
-  { to: '/citizens', label: 'citizens', icon: Users, permission: 'citizens.view' },
-  { to: '/map', label: 'map', icon: MapPinned, permission: 'reports.view' },
-  { to: '/finance', label: 'finance', icon: Coins, permission: 'finance.view' },
-  { to: '/analytics', label: 'analytics', icon: ChartNoAxesCombined, permission: 'analytics.view' },
-  { to: '/announcements', label: 'announcements', icon: BellRing, permission: 'announcements.manage' },
-  { to: '/settings', label: 'settings', icon: Settings, permission: 'settings.manage' },
-  { to: '/audit', label: 'audit', icon: FileClock, permission: 'audit.view' },
+  { to: '/', label: 'overview', icon: LayoutDashboard, permissions: ['dashboard.view'] },
+  { to: '/reports', label: 'reports', icon: ClipboardList, permissions: ['reports.view'] },
+  { to: '/officer/reports', label: 'assignedReports', icon: ClipboardList, permissions: ['officer.reports.view'] },
+  { to: '/stations', label: 'stations', icon: Building2, permissions: ['stations.view'] },
+  { to: '/officers', label: 'officers', icon: UserRoundCog, permissions: ['officers.view'] },
+  { to: '/citizens', label: 'citizens', icon: Users, permissions: ['citizens.view'] },
+  { to: '/map', label: 'map', icon: MapPinned, permissions: ['reports.view'] },
+  { to: '/finance', label: 'finance', icon: Coins, permissions: ['finance.view'] },
+  { to: '/analytics', label: 'analytics', icon: ChartNoAxesCombined, permissions: ['analytics.view'] },
+  { to: '/announcements', label: 'announcements', icon: BellRing, permissions: ['announcements.manage'] },
+  { to: '/settings', label: 'settings', icon: Settings, permissions: ['settings.manage', 'admins.manage'] },
+  { to: '/audit', label: 'audit', icon: FileClock, permissions: ['audit.view'] },
 ];
 
 export function AdminLayout() {
-  const { identity, signOut, updateLanguage, can } = useAdminAuth();
+  const { identity, signOut, updateLanguage, canAny } = useAdminAuth();
   const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [error, setError] = useState('');
@@ -60,14 +61,14 @@ export function AdminLayout() {
     }
   };
 
-  const links = navigation.filter((item) => can(item.permission));
+  const links = navigation.filter((item) => canAny(item.permissions));
   const active = navigation.find((item) => item.to === location.pathname);
   const TitleIcon = active?.icon ?? Shield;
 
   return (
     <div className="admin-frame">
       <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
-        <Link to="/" className="sidebar-brand" onClick={() => setMenuOpen(false)}>
+        <Link to={identity ? roleHomePath(identity.role) : '/'} className="sidebar-brand" onClick={() => setMenuOpen(false)}>
           <img className="brand-mark" src={badgeUrl} alt="" />
           <span>
             <strong>MENYESHA</strong>

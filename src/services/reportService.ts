@@ -16,10 +16,13 @@ import type {
 import { AppError, normalizeError } from '@/utils/errors';
 import { distanceInKm } from '@/utils/geo';
 
+import { MAX_EVIDENCE_VIDEO_SECONDS } from '@/constants/config';
+
 import {
   getEvidenceExtension,
   getEvidenceExtensionForMimeType,
   getEvidenceMimeType,
+  isVideoMimeType,
   normalizeEvidenceMimeType,
 } from './imageService';
 import { getSupabaseClient } from './supabase';
@@ -193,6 +196,8 @@ async function mapPhotos(
     width: number | null;
     height: number | null;
     file_name: string;
+    media_type?: string | null;
+    duration_seconds?: number | null;
   }[],
 ): Promise<ReportPhoto[]> {
   if (rows.length === 0) {
@@ -211,7 +216,7 @@ async function mapPhotos(
   const signedUrls = new Map<string, string>();
   for (const result of data) {
     if (result.error || !result.path || !result.signedUrl) {
-      throw new Error(result.error ?? 'Unable to create a private evidence photo URL.');
+      throw new Error(result.error ?? 'Unable to create a private evidence URL.');
     }
     signedUrls.set(result.path, result.signedUrl);
   }
@@ -219,8 +224,9 @@ async function mapPhotos(
   return rows.map((row) => {
     const uri = signedUrls.get(row.storage_path);
     if (!uri) {
-      throw new Error('Supabase did not return a signed URL for an evidence photo.');
+      throw new Error('Supabase did not return a signed URL for an evidence file.');
     }
+    const mediaType = row.media_type === 'video' ? 'video' : 'photo';
     return {
       id: row.id,
       uri,
@@ -228,6 +234,11 @@ async function mapPhotos(
       width: row.width ?? undefined,
       height: row.height ?? undefined,
       fileName: row.file_name,
+      mediaType,
+      durationSeconds:
+        mediaType === 'video' && typeof row.duration_seconds === 'number'
+          ? row.duration_seconds
+          : undefined,
     };
   });
 }
@@ -294,13 +305,15 @@ async function uploadPhoto(photo: ReportPhoto, userId: string): Promise<{
   width: number | null;
   height: number | null;
   file_name: string;
+  media_type: 'photo' | 'video';
+  duration_seconds: number | null;
 }> {
   let fileBody: Blob | ArrayBuffer;
   let fileMimeType: string | undefined;
   if (Platform.OS === 'web') {
     const response = await fetch(photo.uri);
     if (!response.ok) {
-      throw new Error(`Could not read evidence photo ${photo.fileName ?? ''}.`);
+      throw new Error(`Could not read evidence file ${photo.fileName ?? ''}.`);
     }
     const blob = await response.blob();
     fileBody = blob;
@@ -308,7 +321,7 @@ async function uploadPhoto(photo: ReportPhoto, userId: string): Promise<{
   } else {
     const localFile = new ExpoFile(photo.uri);
     if (!localFile.exists || localFile.size === 0) {
-      throw new Error(`Could not read evidence photo ${photo.fileName ?? ''}.`);
+      throw new Error(`Could not read evidence file ${photo.fileName ?? ''}.`);
     }
     fileBody = await localFile.arrayBuffer();
     fileMimeType = localFile.type;
@@ -318,12 +331,20 @@ async function uploadPhoto(photo: ReportPhoto, userId: string): Promise<{
     normalizeEvidenceMimeType(fileMimeType) ??
     getEvidenceMimeType(photo.fileName ?? photo.uri);
   if (!mimeType) {
-    throw new Error('Unsupported evidence photo format. Choose a standard image file.');
+    throw new Error('Unsupported evidence format. Choose a standard image or video file.');
+  }
+  const mediaType = isVideoMimeType(mimeType) ? 'video' : 'photo';
+  const durationSeconds =
+    mediaType === 'video' && typeof photo.durationSeconds === 'number'
+      ? photo.durationSeconds
+      : null;
+  if (durationSeconds !== null && durationSeconds > MAX_EVIDENCE_VIDEO_SECONDS) {
+    throw new Error(`Video evidence must be ${MAX_EVIDENCE_VIDEO_SECONDS} seconds or shorter.`);
   }
   const extension =
     getEvidenceExtensionForMimeType(mimeType) ??
     getEvidenceExtension(photo.fileName ?? photo.uri) ??
-    'jpg';
+    (mediaType === 'video' ? 'mp4' : 'jpg');
   const storagePath = `${userId}/evidence/${Crypto.randomUUID()}.${extension}`;
   const { error } = await getSupabaseClient()
     .storage.from('report-evidence')
@@ -341,6 +362,8 @@ async function uploadPhoto(photo: ReportPhoto, userId: string): Promise<{
     width: photo.width ?? null,
     height: photo.height ?? null,
     file_name: photo.fileName ?? `evidence.${extension}`,
+    media_type: mediaType,
+    duration_seconds: durationSeconds,
   };
 }
 

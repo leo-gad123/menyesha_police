@@ -26,7 +26,7 @@ import { getLocationDescription } from '@/utils/report';
 
 type FilterKey = 'all' | 'pending' | 'verified' | 'resolved' | 'rejected';
 
-const FILTERS: Array<{ key: FilterKey; labelKey: 'allReports' | 'pendingFilter' | 'verifiedFilter' | 'resolvedFilter' | 'rejectedFilter' }> = [
+const FILTERS: { key: FilterKey; labelKey: 'allReports' | 'pendingFilter' | 'verifiedFilter' | 'resolvedFilter' | 'rejectedFilter' }[] = [
   { key: 'all', labelKey: 'allReports' },
   { key: 'pending', labelKey: 'pendingFilter' },
   { key: 'verified', labelKey: 'verifiedFilter' },

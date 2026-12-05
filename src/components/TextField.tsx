@@ -45,7 +45,7 @@ export const TextField = forwardRef<ViewInstance, TextFieldProps>(function TextF
   );
 });
 
-interface PasswordFieldProps extends Omit<TextFieldProps, 'secureTextEntry' | 'right'> {}
+type PasswordFieldProps = Omit<TextFieldProps, 'secureTextEntry' | 'right'>;
 
 export const PasswordField = forwardRef<ViewInstance, PasswordFieldProps>(function PasswordField(
   props,

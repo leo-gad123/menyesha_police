@@ -50,6 +50,54 @@ async function checkedOne<T>(
   return data;
 }
 
+/**
+ * Edge Function failures arrive as `FunctionsHttpError` whose default message is
+ * only "Edge Function returned a non-2xx status code". The useful message is in
+ * the response body, so read it before surfacing the error to the user.
+ */
+async function functionErrorMessage(name: string, error: unknown): Promise<string> {
+  const candidate = error as {
+    name?: string;
+    message?: string;
+    context?: unknown;
+  };
+  if (candidate?.name === 'FunctionsFetchError') {
+    return `Could not reach the "${name}" Edge Function. Deploy it with "supabase functions deploy ${name}" and add ${window.location.origin} to ADMIN_DASHBOARD_ORIGINS.`;
+  }
+  const context = candidate?.context;
+  if (context instanceof Response) {
+    try {
+      const text = await context.clone().text();
+      if (text.trim()) {
+        try {
+          const parsed: unknown = JSON.parse(text);
+          if (parsed && typeof parsed === 'object') {
+            const record = parsed as Record<string, unknown>;
+            const serverMessage = record.error ?? record.message;
+            if (typeof serverMessage === 'string' && serverMessage.trim()) {
+              return serverMessage;
+            }
+          }
+        } catch {
+          return text.trim().slice(0, 500);
+        }
+      }
+    } catch {
+      // Fall back to the SDK message below.
+    }
+  }
+  return candidate?.message ?? `The "${name}" Edge Function failed.`;
+}
+
+async function invokeAdminFunction(
+  name: string,
+  body: Record<string, unknown>,
+): Promise<void> {
+  const { error } = await getSupabaseClient().functions.invoke(name, { body });
+  if (!error) return;
+  throw new Error(await functionErrorMessage(name, error));
+}
+
 export async function loadDashboardSummary(): Promise<DashboardSummary> {
   const data = await checked(getSupabaseClient().rpc('admin_dashboard_summary'));
   if (!isJsonRecord(data)) throw new Error('Dashboard summary has an invalid response shape.');
@@ -180,6 +228,84 @@ export async function loadReportDetails(reportId: string): Promise<{
   return { report: detailedReport, timeline, photos };
 }
 
+export async function loadAssignedReports(officerId: string): Promise<AdminReport[]> {
+  return checkedRows(
+    getSupabaseClient()
+      .from('reports')
+      .select('*')
+      .eq('officer_id', officerId)
+      .order('updated_at', { ascending: false })
+      .limit(500),
+  );
+}
+
+export async function loadAssignedReportDetails(
+  officerId: string,
+  reportId: string,
+): Promise<{ report: AdminReport; timeline: AdminTimelineEvent[]; photos: AdminReportPhoto[] }> {
+  const client = getSupabaseClient();
+  const report = await checkedOne(
+    client
+      .from('reports')
+      .select('*')
+      .eq('id', reportId)
+      .eq('officer_id', officerId)
+      .single(),
+  );
+  const [timeline, photoRows] = await Promise.all([
+    checkedRows(
+      client
+        .from('report_timeline')
+        .select('*')
+        .eq('report_id', reportId)
+        .order('created_at', { ascending: true }),
+    ),
+    checkedRows(
+      client
+        .from('report_photos')
+        .select('*')
+        .eq('report_id', reportId)
+        .order('created_at', { ascending: true }),
+    ),
+  ]);
+  let photos: AdminReportPhoto[] = [];
+  if (photoRows.length) {
+    const signed = await checkedRows(
+      client.storage.from('report-evidence').createSignedUrls(
+        photoRows.map((photo) => photo.storage_path),
+        60 * 60,
+      ),
+    );
+    const urls = new Map<string, string>();
+    for (const result of signed) {
+      if (result.error || !result.path || !result.signedUrl) {
+        throw new Error(result.error ?? 'Unable to create secure evidence image links.');
+      }
+      urls.set(result.path, result.signedUrl);
+    }
+    photos = photoRows.map((photo) => {
+      const signedUrl = urls.get(photo.storage_path);
+      if (!signedUrl) throw new Error('Supabase did not return an evidence image link.');
+      return { ...photo, signed_url: signedUrl };
+    });
+  }
+  return { report, timeline, photos };
+}
+
+export async function updateAssignedReport(input: {
+  reportId: string;
+  status: 'action_in_progress' | 'resolved';
+  message: string;
+}): Promise<void> {
+  await checked(
+    getSupabaseClient().rpc('officer_update_assigned_report', {
+      p_report_id: input.reportId,
+      p_status: input.status,
+      p_message: input.message,
+    }),
+  );
+}
+
 export async function reviewReport(input: {
   reportId: string;
   status: ReportStatus;
@@ -206,6 +332,10 @@ export async function loadStations(activeOnly = false): Promise<AdminStation[]> 
   return checkedRows(query);
 }
 
+export async function loadStation(stationId: string): Promise<AdminStation> {
+  return checkedOne(getSupabaseClient().from('stations').select('*').eq('id', stationId).single());
+}
+
 export async function saveStation(input: StationInput, stationId?: string): Promise<AdminStation> {
   const client = getSupabaseClient();
   const query = stationId
@@ -229,10 +359,7 @@ export async function loadOfficers(): Promise<AdminOfficer[]> {
 }
 
 export async function inviteOfficer(input: OfficerInput): Promise<void> {
-  const { error } = await getSupabaseClient().functions.invoke('admin-create-officer', {
-    body: input,
-  });
-  if (error) throw error;
+  await invokeAdminFunction('admin-create-officer', { ...input });
 }
 
 export async function updateOfficer(
@@ -261,10 +388,11 @@ export async function setAccountStatus(
   entity: 'citizen' | 'officer',
   status: 'active' | 'suspended',
 ): Promise<void> {
-  const { error } = await getSupabaseClient().functions.invoke('admin-set-account-status', {
-    body: { userId, entity, status },
-  });
-  if (error) throw error;
+  await invokeAdminFunction('admin-set-account-status', { userId, entity, status });
+}
+
+export async function deleteCitizen(userId: string): Promise<void> {
+  await invokeAdminFunction('admin-delete-citizen', { userId });
 }
 
 export async function loadReportMapData(): Promise<{
@@ -514,10 +642,7 @@ export async function deleteJurisdiction(id: string): Promise<void> {
 }
 
 export async function inviteAdmin(email: string, role: string): Promise<void> {
-  const { error } = await getSupabaseClient().functions.invoke('admin-invite', {
-    body: { email, role },
-  });
-  if (error) throw error;
+  await invokeAdminFunction('admin-invite', { email, role });
 }
 
 export async function loadAdminMemberships(): Promise<AdminMembership[]> {
@@ -541,7 +666,7 @@ export async function changeAdminMembership(input: {
   const { error } = await getSupabaseClient().functions.invoke('admin-manage-membership', {
     body: input,
   });
-  if (error) throw error;
+  if (error) throw new Error(await functionErrorMessage('admin-manage-membership', error));
 }
 
 export async function loadAuditLogs(): Promise<AdminAuditLog[]> {

@@ -1,6 +1,6 @@
 # First Police Dashboard Administrator
 
-1. Apply `migrations/20261204190000_police_admin_dashboard.sql` to the shared Supabase project after the existing application migrations.
+1. Apply `migrations/20261204190000_police_admin_dashboard.sql` and then `migrations/20261205010000_admin_officer_portal_and_account_deletion.sql` to the shared Supabase project after the existing application migrations.
 2. Create the first administrator as an Auth user with a verified email and password. Do not assign an administrator role from the browser.
 3. In the Supabase SQL Editor, replace the example email below with that exact account email and run the statement:
 
@@ -30,6 +30,10 @@ $bootstrap$;
 ```
 
 4. Configure `admin/.env` from `admin/.env.example` with the shared project URL and publishable key, then run `npm run admin:dev`.
-5. Deploy the `admin-invite`, `admin-create-officer`, `admin-manage-membership`, and `admin-set-account-status` Edge Functions. Set `ADMIN_DASHBOARD_ORIGIN` to the production dashboard origin. The Supabase CLI/service-role key stays server-side and must never be added to either frontend environment file.
+5. Add the dashboard's `/reset-password` URL to Supabase Authentication's allowed redirect URLs so invitation and recovery links can return to the dashboard.
+6. Deploy the `admin-invite`, `admin-create-officer`, `admin-manage-membership`, `admin-set-account-status`, and `admin-delete-citizen` Edge Functions. Set `ADMIN_DASHBOARD_ORIGIN` to the primary dashboard origin. If the dashboard has multiple allowed origins, set `ADMIN_DASHBOARD_ORIGINS` to a comma-separated list of exact origins (for example, production and staging). These values must match the browser origins without a trailing slash.
+7. To onboard officers and administrators, use the corresponding invitation forms in the dashboard. Supabase Auth sends a secure email link; each invitee sets their own password. Their role or officer profile is assigned server-side, and officers can view and update only cases assigned to them.
 
 The browser dashboard uses only the Supabase publishable key; RLS, SQL permission checks, and Edge Functions enforce administrative access.
+
+Deleting a citizen permanently deletes their Auth account, reports, evidence images, payout requests, and associated profile data. This action is restricted to users with the `citizens.manage` permission and cannot be undone.

@@ -1,7 +1,9 @@
+// eslint-disable-next-line import/no-duplicates -- side-effect import must stay first for gesture handler init
 import 'react-native-gesture-handler';
 
 import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
+// eslint-disable-next-line import/no-duplicates -- same module as the side-effect import above
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PaperProvider } from 'react-native-paper';

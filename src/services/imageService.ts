@@ -9,7 +9,7 @@ const EVIDENCE_DIRECTORY = FileSystem.documentDirectory
   ? `${FileSystem.documentDirectory}menyesha-evidence/`
   : null;
 
-const EVIDENCE_IMAGE_MIME_TYPES: Record<string, string> = {
+const EVIDENCE_MIME_TYPES: Record<string, string> = {
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
   png: 'image/png',
@@ -21,6 +21,12 @@ const EVIDENCE_IMAGE_MIME_TYPES: Record<string, string> = {
   bmp: 'image/bmp',
   tif: 'image/tiff',
   tiff: 'image/tiff',
+  mp4: 'video/mp4',
+  m4v: 'video/x-m4v',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  '3gp': 'video/3gpp',
+  '3g2': 'video/3gpp2',
 };
 
 async function ensureEvidenceDirectory(): Promise<void> {
@@ -36,7 +42,7 @@ async function ensureEvidenceDirectory(): Promise<void> {
 export function getEvidenceExtension(value: string): string | undefined {
   const cleanValue = value.split('?')[0] ?? value;
   const extension = cleanValue.split('.').pop()?.toLowerCase();
-  return extension && Object.hasOwn(EVIDENCE_IMAGE_MIME_TYPES, extension)
+  return extension && Object.hasOwn(EVIDENCE_MIME_TYPES, extension)
     ? extension === 'jpeg'
       ? 'jpg'
       : extension
@@ -45,7 +51,7 @@ export function getEvidenceExtension(value: string): string | undefined {
 
 export function getEvidenceMimeType(value: string): string | undefined {
   const extension = getEvidenceExtension(value);
-  return extension ? EVIDENCE_IMAGE_MIME_TYPES[extension] : undefined;
+  return extension ? EVIDENCE_MIME_TYPES[extension] : undefined;
 }
 
 export function normalizeEvidenceMimeType(mimeType?: string | null): string | undefined {
@@ -53,7 +59,7 @@ export function normalizeEvidenceMimeType(mimeType?: string | null): string | un
   if (normalized === 'image/jpg') {
     return 'image/jpeg';
   }
-  return normalized && Object.values(EVIDENCE_IMAGE_MIME_TYPES).includes(normalized)
+  return normalized && Object.values(EVIDENCE_MIME_TYPES).includes(normalized)
     ? normalized
     : undefined;
 }
@@ -63,25 +69,32 @@ export function getEvidenceExtensionForMimeType(mimeType: string): string | unde
   if (!normalized) {
     return undefined;
   }
-  return Object.entries(EVIDENCE_IMAGE_MIME_TYPES).find(
+  return Object.entries(EVIDENCE_MIME_TYPES).find(
     ([extension, value]) => value === normalized && extension !== 'jpeg' && extension !== 'tiff',
   )?.[0];
 }
 
-function getExtension(value: string): string {
-  return getEvidenceExtension(value) ?? 'jpg';
+export function isVideoMimeType(mimeType?: string | null): boolean {
+  return normalizeEvidenceMimeType(mimeType)?.startsWith('video/') === true;
+}
+
+function getExtension(value: string, mimeType?: string): string {
+  return getEvidenceExtension(value) ?? getEvidenceExtensionForMimeType(mimeType ?? '') ?? 'jpg';
 }
 
 export function buildPhotoFromUri(uri: string, extra?: Partial<ReportPhoto>): ReportPhoto {
+  const mimeType =
+    normalizeEvidenceMimeType(extra?.mimeType) ?? getEvidenceMimeType(extra?.fileName ?? uri);
+  const mediaType = extra?.mediaType ?? (isVideoMimeType(mimeType) ? 'video' : 'photo');
   return {
-    id: createLocalId('photo'),
+    id: createLocalId('media'),
     uri,
-    mimeType:
-      normalizeEvidenceMimeType(extra?.mimeType) ??
-      getEvidenceMimeType(extra?.fileName ?? uri),
+    mimeType,
     width: extra?.width,
     height: extra?.height,
-    fileName: extra?.fileName ?? `evidence-${Date.now()}.${getExtension(uri)}`,
+    fileName: extra?.fileName ?? `evidence-${Date.now()}.${getExtension(uri, mimeType)}`,
+    mediaType,
+    durationSeconds: mediaType === 'video' ? extra?.durationSeconds : undefined,
   };
 }
 
@@ -95,7 +108,7 @@ export async function persistEvidencePhoto(photo: ReportPhoto): Promise<ReportPh
 
   try {
     await ensureEvidenceDirectory();
-    const destination = `${EVIDENCE_DIRECTORY}${photo.id}.${getExtension(photo.uri)}`;
+    const destination = `${EVIDENCE_DIRECTORY}${photo.id}.${getExtension(photo.uri, photo.mimeType)}`;
     const sourceInfo = await FileSystem.getInfoAsync(photo.uri);
     if (!sourceInfo.exists) {
       return photo;
@@ -104,7 +117,7 @@ export async function persistEvidencePhoto(photo: ReportPhoto): Promise<ReportPh
     return {
       ...photo,
       uri: destination,
-      fileName: photo.fileName ?? `evidence-${Date.now()}.${getExtension(destination)}`,
+      fileName: photo.fileName ?? `evidence-${Date.now()}.${getExtension(destination, photo.mimeType)}`,
     };
   } catch {
     return photo;

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
-import { useAdminAuth } from '@/auth/AdminAuthContext';
+import { useAdminAuth, roleHomePath } from '@/auth/AdminAuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { errorMessage } from '@/lib/errors';
@@ -21,7 +21,7 @@ export function LoginPage() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  if (identity) return <Navigate to="/" replace />;
+  if (identity) return <Navigate to={roleHomePath(identity.role)} replace />;
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -33,8 +33,8 @@ export function LoginPage() {
         await requestPasswordReset(email);
         setMessage(t('resetSent'));
       } else {
-        await signIn(email, password);
-        navigate('/', { replace: true });
+        const signedIn = await signIn(email, password);
+        navigate(roleHomePath(signedIn.role), { replace: true });
       }
     } catch (reason) {
       setError(errorMessage(reason));

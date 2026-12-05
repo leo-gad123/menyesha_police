@@ -11,7 +11,7 @@ import {
 import { Image } from 'expo-image';
 import * as Clipboard from 'expo-clipboard';
 import { Icon } from 'react-native-paper';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import { AppText } from '@/components/AppText';
 import { AppButton } from '@/components/Buttons';

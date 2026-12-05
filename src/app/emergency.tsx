@@ -4,7 +4,6 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
 import { AppText } from '@/components/AppText';
-import { AppButton } from '@/components/Buttons';
 import { Screen } from '@/components/Screen';
 import { EMERGENCY_NUMBER, POLICE_EMERGENCY_NUMBER } from '@/constants/config';
 import { colors, radius, shadowStyle, spacing } from '@/constants/theme';

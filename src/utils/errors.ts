@@ -12,6 +12,21 @@ export class AppError extends Error {
   }
 }
 
+type ErrorLike = {
+  message: string;
+  name?: unknown;
+  code?: unknown;
+  status?: unknown;
+};
+
+function isErrorLike(error: unknown): error is ErrorLike {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    typeof (error as { message?: unknown }).message === 'string'
+  );
+}
+
 export function normalizeError(error: unknown): AppError {
   if (error instanceof AppError) {
     return error;
@@ -43,6 +58,23 @@ export function normalizeError(error: unknown): AppError {
     );
   }
 
+  // Supabase returns some failures (for example PostgREST/RPC errors) as plain
+  // objects instead of Error instances. Preserve their message so the UI can
+  // show something more useful than a generic fallback.
+  if (isErrorLike(error) && error.message.trim()) {
+    const networkFailure = error.name === 'TypeError' || error.code === 'NETWORK';
+    return new AppError(error.message.trim(), {
+      code:
+        typeof error.code === 'string'
+          ? error.code
+          : networkFailure
+            ? 'NETWORK'
+            : undefined,
+      status: typeof error.status === 'number' ? error.status : undefined,
+      details: error,
+    });
+  }
+
   return new AppError('Something went wrong. Please try again.');
 }
 
@@ -52,6 +84,9 @@ export function getErrorMessage(error: unknown, fallback = 'Something went wrong
   }
   if (error instanceof Error) {
     return error.message || fallback;
+  }
+  if (isErrorLike(error)) {
+    return error.message.trim() || fallback;
   }
   return fallback;
 }

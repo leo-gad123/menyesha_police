@@ -281,6 +281,14 @@ export interface AdminDatabase {
         Args: { p_from: string; p_to: string };
         Returns: Json;
       };
+      officer_update_assigned_report: {
+        Args: {
+          p_report_id: string;
+          p_status: 'action_in_progress' | 'resolved';
+          p_message: string;
+        };
+        Returns: undefined;
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

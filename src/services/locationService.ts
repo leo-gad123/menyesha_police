@@ -1,4 +1,5 @@
 import * as Location from 'expo-location';
+import { Platform } from 'react-native';
 
 import { getDistrictsForProvince, PROVINCES } from '@/constants/rwanda';
 import type { GeoPoint } from '@/types';
@@ -45,6 +46,10 @@ export async function getCurrentLocation(): Promise<ResolvedLocation> {
 }
 
 export async function reverseGeocodeLocation(point: GeoPoint): Promise<ResolvedLocation> {
+  if (Platform.OS === 'web') {
+    return point;
+  }
+
   try {
     const results = await Location.reverseGeocodeAsync(point);
     const result = results[0];

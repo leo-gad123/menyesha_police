@@ -1,4 +1,10 @@
-import { authorizeAdmin, corsHeaders, isJsonRequest, jsonResponse } from '../_shared/admin.ts';
+import {
+  authorizeAdmin,
+  corsHeadersForRequest,
+  getAdminDashboardRedirectUrl,
+  isJsonRequest,
+  jsonResponse,
+} from '../_shared/admin.ts';
 
 const roles = new Set([
   'super_admin',
@@ -8,11 +14,12 @@ const roles = new Set([
 ]);
 
 Deno.serve(async (request) => {
+  const respond = (body: unknown, status = 200) => jsonResponse(body, status, request);
   if (request.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
+    return new Response('ok', { headers: corsHeadersForRequest(request) });
   }
   if (request.method !== 'POST' || !isJsonRequest(request)) {
-    return jsonResponse({ error: 'A JSON POST request is required.' }, 405);
+    return respond({ error: 'A JSON POST request is required.' }, 405);
   }
 
   const authorization = await authorizeAdmin(request, 'admins.manage');
@@ -23,23 +30,25 @@ Deno.serve(async (request) => {
   try {
     payload = await request.json();
   } catch {
-    return jsonResponse({ error: 'Request body must be valid JSON.' }, 400);
+    return respond({ error: 'Request body must be valid JSON.' }, 400);
   }
   const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
   const role = typeof payload.role === 'string' ? payload.role : '';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !roles.has(role)) {
-    return jsonResponse({ error: 'Enter a valid email address and administrator role.' }, 400);
+    return respond({ error: 'Enter a valid email address and administrator role.' }, 400);
   }
   if ((role === 'super_admin' || role === 'system_admin') && actorRole !== 'super_admin') {
-    return jsonResponse({ error: 'Only a Super Admin can invite a Super Admin or System Admin.' }, 403);
+    return respond({ error: 'Only a Super Admin can invite a Super Admin or System Admin.' }, 403);
   }
 
-  const { data: invited, error: inviteError } = await service.auth.admin.inviteUserByEmail(email);
+  const { data: invited, error: inviteError } = await service.auth.admin.inviteUserByEmail(email, {
+    redirectTo: getAdminDashboardRedirectUrl(),
+  });
   if (inviteError) {
-    return jsonResponse({ error: inviteError.message }, 400);
+    return respond({ error: inviteError.message }, 400);
   }
   if (!invited.user) {
-    return jsonResponse({ error: 'Invitation did not return a user record.' }, 502);
+    return respond({ error: 'Invitation did not return a user record.' }, 502);
   }
 
   const { error: membershipError } = await service.from('admin_memberships').insert({
@@ -52,7 +61,7 @@ Deno.serve(async (request) => {
     if (cleanupError) {
       console.error('Could not remove an invited account after role provisioning failed:', cleanupError);
     }
-    return jsonResponse({ error: 'The account invitation could not be assigned the requested role.' }, 500);
+    return respond({ error: 'The account invitation could not be assigned the requested role.' }, 500);
   }
 
   const { error: auditError } = await service.from('admin_audit_logs').insert({
@@ -64,7 +73,7 @@ Deno.serve(async (request) => {
   });
   if (auditError) {
     console.error('Administrator invitation audit record failed:', auditError);
-    return jsonResponse({ error: 'Administrator was invited, but the audit record could not be written.' }, 500);
+    return respond({ error: 'Administrator was invited, but the audit record could not be written.' }, 500);
   }
-  return jsonResponse({ userId: invited.user.id, email, role }, 201);
+  return respond({ userId: invited.user.id, email, role }, 201);
 });
