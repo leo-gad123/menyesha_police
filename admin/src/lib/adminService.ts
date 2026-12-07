@@ -7,6 +7,7 @@ import type {
   AdminJurisdiction,
   AdminMembership,
   AdminOfficer,
+  AdminRewardGrant,
   AdminPayout,
   AdminReport,
   AdminReportPhoto,
@@ -306,6 +307,22 @@ export async function updateAssignedReport(input: {
   );
 }
 
+export async function verifyAssignedReport(input: {
+  reportId: string;
+  decision: 'genuine' | 'false' | 'further_investigation';
+  findings: string;
+  evidenceNote: string | null;
+}): Promise<void> {
+  await checked(
+    getSupabaseClient().rpc('officer_verify_assigned_report', {
+      p_report_id: input.reportId,
+      p_decision: input.decision,
+      p_findings: input.findings,
+      p_evidence_note: input.evidenceNote,
+    }),
+  );
+}
+
 export async function reviewReport(input: {
   reportId: string;
   status: ReportStatus;
@@ -408,34 +425,57 @@ export async function loadReportMapData(): Promise<{
 
 export async function loadFinanceData(): Promise<{
   transactions: AdminRewardTransaction[];
+  grants: AdminRewardGrant[];
   payouts: AdminPayout[];
+  budgetSummary: {
+    monthlyBudgetRwf: number | null;
+    usedRwf: number;
+    remainingRwf: number | null;
+    pendingGrants: number;
+    approvedGrants: number;
+    rejectedGrants: number;
+    pendingPayouts: number;
+    processingPayouts: number;
+    paidPayouts: number;
+    failedPayouts: number;
+  };
   policy: {
     conversion_rate: number | null;
     minimum_redemption: number;
     monthly_credit_limit: number | null;
+    monthly_budget_rwf: number | null;
+    eligibility_criteria: { eligible_priorities: string[] };
+    supported_payout_methods: ('mtn' | 'airtel')[];
     policy: Record<string, number>;
     monthly_processing_note: string;
   };
 }> {
   const client = getSupabaseClient();
-  const [transactions, payoutRows, policy] = await Promise.all([
+  const [transactions, payoutRows, grantRows, policy, budgetData] = await Promise.all([
     checkedRows(client.from('reward_transactions').select('*').order('created_at', { ascending: false }).limit(500)),
     checkedRows(client.from('payout_requests').select('*').order('requested_at', { ascending: false }).limit(500)),
+    checkedRows(client.from('reward_grants').select('*').order('created_at', { ascending: false }).limit(500)),
     checkedOne(
       client
         .from('reward_policy')
-        .select('conversion_rate, minimum_redemption, monthly_credit_limit, policy, monthly_processing_note')
+        .select('conversion_rate, minimum_redemption, monthly_credit_limit, monthly_budget_rwf, eligibility_criteria, supported_payout_methods, policy, monthly_processing_note')
         .eq('id', 1)
         .single(),
     ),
+    checked(client.rpc('admin_reward_budget_summary', {})),
   ]);
   const citizenIds = [...new Set([
     ...transactions.map((item) => item.user_id),
     ...payoutRows.map((item) => item.user_id),
+    ...grantRows.map((item) => item.citizen_id),
   ])];
-  const [citizens, reportRewardTransactions] = await Promise.all([
+  const grantReportIds = grantRows.map((grant) => grant.report_id);
+  const grantOfficerIds = [...new Set(
+    grantRows.map((grant) => grant.verifying_officer_id).filter((id): id is string => id !== null),
+  )];
+  const [citizens, reportRewardTransactions, grantReports, verificationRows, officerRows] = await Promise.all([
     citizenIds.length
-      ? checkedRows(client.from('profiles').select('id, full_name, email').in('id', citizenIds))
+      ? checkedRows(client.from('profiles').select('id, full_name, email, phone').in('id', citizenIds))
       : Promise.resolve([]),
     payoutRows.length
       ? checkedRows(
@@ -445,14 +485,87 @@ export async function loadFinanceData(): Promise<{
             .in('id', payoutRows.map((item) => item.transaction_id)),
         )
       : Promise.resolve([]),
+    grantReportIds.length
+        ? checkedRows(client.from('reports').select('id, category, description, location_label').in('id', grantReportIds))
+        : Promise.resolve([]),
+    grantReportIds.length
+        ? checkedRows(
+            client
+              .from('report_verifications')
+              .select('id, report_id, decision, findings, evidence_note, created_at')
+              .in('report_id', grantReportIds)
+              .order('created_at', { ascending: false }),
+          )
+        : Promise.resolve([]),
+    grantOfficerIds.length
+        ? checkedRows(client.from('officers').select('id, full_name, badge_number').in('id', grantOfficerIds))
+        : Promise.resolve([]),
   ]);
   const citizensById = new Map(citizens.map((item) => [item.id, item]));
   const transactionsById = new Map(reportRewardTransactions.map((item) => [item.id, item]));
+  const reportsById = new Map(grantReports.map((item) => [item.id, item]));
+  const officersById = new Map(officerRows.map((item) => [item.id, item]));
+  const verificationByReportId = new Map<string, (typeof verificationRows)[number]>();
+  for (const verification of verificationRows) {
+    if (!verificationByReportId.has(verification.report_id)) {
+        verificationByReportId.set(verification.report_id, verification);
+    }
+  }
+  const photoRows = grantReportIds.length
+    ? await checkedRows(
+          client
+            .from('report_photos')
+            .select('id, report_id, storage_path')
+            .in('report_id', grantReportIds),
+        )
+    : [];
+  const photosByReportId = new Map<string, string[]>();
+  if (photoRows.length) {
+    const signed = await checkedRows(
+        client.storage.from('report-evidence').createSignedUrls(
+          photoRows.map((photo) => photo.storage_path),
+          60 * 60,
+        ),
+    );
+    const signedUrlByPath = new Map<string, string>();
+    for (const result of signed) {
+        if (result.error || !result.path || !result.signedUrl) {
+          throw new Error(result.error ?? 'Unable to create secure reward evidence links.');
+        }
+        signedUrlByPath.set(result.path, result.signedUrl);
+    }
+    for (const photo of photoRows) {
+        const signedUrl = signedUrlByPath.get(photo.storage_path);
+        if (!signedUrl) throw new Error('Supabase did not return a reward evidence image link.');
+        const urls = photosByReportId.get(photo.report_id) ?? [];
+        urls.push(signedUrl);
+        photosByReportId.set(photo.report_id, urls);
+    }
+  }
   if (!isJsonRecord(policy.policy)) throw new Error('Reward policy rules have an invalid format.');
   const policyObject = policy.policy;
   const rewardRule = (key: string) => {
     const value = policyObject[key];
     if (typeof value !== 'number') throw new Error(`Reward policy is missing numeric rule "${key}".`);
+    return value;
+  };
+  const criteria = isJsonRecord(policy.eligibility_criteria) ? policy.eligibility_criteria : {};
+  const priorities = criteria.eligible_priorities;
+  if (!Array.isArray(priorities) || priorities.some((value) => typeof value !== 'string')) {
+    throw new Error('Reward eligibility priorities have an invalid format.');
+  }
+  const eligiblePriorities = priorities.filter((value): value is string => typeof value === 'string');
+  const payoutMethods = policy.supported_payout_methods;
+  if (!Array.isArray(payoutMethods) || payoutMethods.some((method) => method !== 'mtn' && method !== 'airtel')) {
+    throw new Error('Supported payout methods have an invalid format.');
+  }
+  if (!isJsonRecord(budgetData)) throw new Error('Reward budget summary has an invalid format.');
+  const readBudgetValue = (key: string, nullable: boolean): number | null => {
+    const value = budgetData[key];
+    if (nullable && value === null) return null;
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      throw new Error(`Reward budget summary is missing a valid "${key}" amount.`);
+    }
     return value;
   };
   return {
@@ -465,8 +578,30 @@ export async function loadFinanceData(): Promise<{
       citizen: citizensById.get(item.user_id) ?? null,
       transaction: transactionsById.get(item.transaction_id) ?? null,
     })),
+    grants: grantRows.map((item) => ({
+      ...item,
+      citizen: citizensById.get(item.citizen_id) ?? null,
+      officer: item.verifying_officer_id ? officersById.get(item.verifying_officer_id) ?? null : null,
+      verification: verificationByReportId.get(item.report_id) ?? null,
+      report: reportsById.get(item.report_id) ?? null,
+      evidence_urls: photosByReportId.get(item.report_id) ?? [],
+    })),
+    budgetSummary: {
+      monthlyBudgetRwf: readBudgetValue('monthlyBudgetRwf', true),
+      usedRwf: readBudgetValue('usedRwf', false) ?? 0,
+      remainingRwf: readBudgetValue('remainingRwf', true),
+      pendingGrants: readBudgetValue('pendingGrants', false) ?? 0,
+      approvedGrants: readBudgetValue('approvedGrants', false) ?? 0,
+      rejectedGrants: readBudgetValue('rejectedGrants', false) ?? 0,
+      pendingPayouts: readBudgetValue('pendingPayouts', false) ?? 0,
+      processingPayouts: readBudgetValue('processingPayouts', false) ?? 0,
+      paidPayouts: readBudgetValue('paidPayouts', false) ?? 0,
+      failedPayouts: readBudgetValue('failedPayouts', false) ?? 0,
+    },
     policy: {
       ...policy,
+      eligibility_criteria: { eligible_priorities: eligiblePriorities },
+      supported_payout_methods: payoutMethods,
       policy: {
         minor: rewardRule('minor'),
         important: rewardRule('important'),
@@ -481,6 +616,9 @@ export async function saveRewardPolicy(input: {
   conversion_rate: number | null;
   minimum_redemption: number;
   monthly_credit_limit: number | null;
+  monthly_budget_rwf: number | null;
+  eligibility_criteria: { eligible_priorities: string[] };
+  supported_payout_methods: ('mtn' | 'airtel')[];
   policy: Record<string, number>;
   monthly_processing_note: string;
 }): Promise<void> {
@@ -505,6 +643,19 @@ export async function decidePayout(payoutId: string, approve: boolean, note: str
       p_note: note || null,
     }),
   );
+}
+
+export async function processPayout(
+  payoutId: string,
+  action: 'initiate' | 'check',
+): Promise<void> {
+  const { data, error } = await getSupabaseClient().functions.invoke('finance-process-payout', {
+    body: { payoutId, action },
+  });
+  if (error) throw error;
+  if (isJsonRecord(data) && typeof data.error === 'string') {
+    throw new Error(data.error);
+  }
 }
 
 export async function loadAnalytics(from: string, to: string): Promise<AnalyticsSummary> {

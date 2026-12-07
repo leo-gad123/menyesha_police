@@ -149,6 +149,9 @@ type RewardPolicyRow = {
   conversion_rate: number | null;
   minimum_redemption: number;
   monthly_credit_limit: number | null;
+  monthly_budget_rwf: number | null;
+  eligibility_criteria: Json;
+  supported_payout_methods: ('mtn' | 'airtel')[];
   policy: Json;
   monthly_processing_note: string;
   updated_at: string;
@@ -171,11 +174,44 @@ type PayoutRow = {
   transaction_id: string;
   user_id: string;
   amount_rwf: number;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'approved' | 'awaiting_payment' | 'processing' | 'paid' | 'failed' | 'rejected';
   decision_note: string | null;
   decided_by: string | null;
   requested_at: string;
   decided_at: string | null;
+  payout_method: 'mtn' | 'airtel' | null;
+  recipient_phone: string | null;
+  payment_provider: 'mtn' | 'airtel' | null;
+  provider_reference: string | null;
+  provider_status: string | null;
+  last_checked_at: string | null;
+  paid_at: string | null;
+};
+
+type RewardGrantRow = {
+  id: string;
+  transaction_id: string;
+  report_id: string;
+  citizen_id: string;
+  report_reference: string;
+  verifying_officer_id: string | null;
+  verified_by: string | null;
+  credits: number;
+  amount_rwf: number | null;
+  status: 'pending_finance_approval' | 'approved' | 'rejected';
+  created_at: string;
+  updated_at: string;
+};
+
+type ReportVerificationRow = {
+  id: string;
+  report_id: string;
+  officer_id: string;
+  decision: 'genuine' | 'false' | 'further_investigation';
+  findings: string;
+  evidence_note: string | null;
+  actor_id: string;
+  created_at: string;
 };
 
 type AnnouncementRow = {
@@ -234,6 +270,8 @@ export interface AdminDatabase {
       incident_categories: Table<CategoryRow>;
       reward_policy: Table<RewardPolicyRow>;
       reward_transactions: Table<RewardTransactionRow>;
+      reward_grants: Table<RewardGrantRow>;
+      report_verifications: Table<ReportVerificationRow>;
       payout_requests: Table<PayoutRow>;
       announcements: Table<AnnouncementRow>;
       admin_audit_logs: Table<AuditRow>;
@@ -265,6 +303,10 @@ export interface AdminDatabase {
         Args: { p_payout_id: string; p_approve: boolean; p_note?: string | null };
         Returns: undefined;
       };
+      request_reward_payout: {
+        Args: { p_credits: number; p_method: 'mtn' | 'airtel'; p_phone: string };
+        Returns: Json;
+      };
       admin_update_role_permission: {
         Args: { p_role: MembershipRow['role']; p_permission: string; p_enabled: boolean };
         Returns: undefined;
@@ -274,6 +316,10 @@ export interface AdminDatabase {
         Returns: undefined;
       };
       admin_dashboard_summary: {
+        Args: Record<string, never>;
+        Returns: Json;
+      };
+      admin_reward_budget_summary: {
         Args: Record<string, never>;
         Returns: Json;
       };
@@ -288,6 +334,15 @@ export interface AdminDatabase {
           p_message: string;
         };
         Returns: undefined;
+      };
+      officer_verify_assigned_report: {
+        Args: {
+          p_report_id: string;
+          p_decision: 'genuine' | 'false' | 'further_investigation';
+          p_findings: string;
+          p_evidence_note?: string | null;
+        };
+        Returns: string;
       };
     };
     Enums: Record<string, never>;

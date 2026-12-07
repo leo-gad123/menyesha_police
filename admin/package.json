@@ -1,0 +1,9 @@
+{
+  "name": "menyesha-admin",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "npm --prefix .. run admin:build",
+    "dev": "npm --prefix .. run admin:dev"
+  }
+}

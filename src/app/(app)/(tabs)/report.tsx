@@ -43,6 +43,21 @@ import { createLocalId } from '@/utils/id';
 import { getLocationDescription, getPriorityForIncident } from '@/utils/report';
 import { isValidDescription } from '@/utils/validation';
 
+function formatDuration(durationSeconds: number): string {
+  const totalSeconds = Number.isFinite(durationSeconds)
+    ? Math.max(0, Math.floor(durationSeconds))
+    : 0;
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const paddedMinutes = String(minutes).padStart(2, '0');
+  const paddedSeconds = String(seconds).padStart(2, '0');
+
+  return hours > 0
+    ? `${hours}:${paddedMinutes}:${paddedSeconds}`
+    : `${minutes}:${paddedSeconds}`;
+}
+
 export default function ReportScreen() {
   const { user } = useAuth();
   const { t, language } = useSettings();
@@ -655,6 +670,14 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     overflow: 'hidden',
     position: 'relative',
+  },
+  videoTile: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    backgroundColor: colors.textMuted,
   },
   photo: {
     width: '100%',

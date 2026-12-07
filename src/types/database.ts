@@ -122,6 +122,10 @@ type RewardPolicyRow = {
   id: number;
   conversion_rate: number | null;
   minimum_redemption: number;
+  monthly_credit_limit: number | null;
+  monthly_budget_rwf: number | null;
+  eligibility_criteria: Json;
+  supported_payout_methods: ('mtn' | 'airtel')[];
   policy: Json;
   monthly_processing_note: string;
   updated_at: string;
@@ -137,6 +141,25 @@ type RewardTransactionRow = {
   description: string;
   amount_rwf: number | null;
   created_at: string;
+};
+
+type PayoutRow = {
+  id: string;
+  transaction_id: string;
+  user_id: string;
+  amount_rwf: number;
+  status: 'pending' | 'approved' | 'awaiting_payment' | 'processing' | 'paid' | 'failed' | 'rejected';
+  decision_note: string | null;
+  decided_by: string | null;
+  requested_at: string;
+  decided_at: string | null;
+  payout_method: 'mtn' | 'airtel' | null;
+  recipient_phone: string | null;
+  payment_provider: 'mtn' | 'airtel' | null;
+  provider_reference: string | null;
+  provider_status: string | null;
+  last_checked_at: string | null;
+  paid_at: string | null;
 };
 
 type UserSettingsRow = {
@@ -167,6 +190,7 @@ export interface Database {
       notifications: Table<NotificationRow>;
       reward_policy: Table<RewardPolicyRow>;
       reward_transactions: Table<RewardTransactionRow>;
+      payout_requests: Table<PayoutRow>;
       user_settings: Table<
         UserSettingsRow,
         Omit<UserSettingsRow, 'updated_at'>,
@@ -193,6 +217,10 @@ export interface Database {
       };
       request_reward_redemption: {
         Args: { p_credits: number };
+        Returns: Json;
+      };
+      request_reward_payout: {
+        Args: { p_credits: number; p_method: 'mtn' | 'airtel'; p_phone: string };
         Returns: Json;
       };
     };

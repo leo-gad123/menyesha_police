@@ -18,8 +18,18 @@ export type AdminRewardTransaction = Rows['reward_transactions']['Row'] & {
   citizen?: Pick<Rows['profiles']['Row'], 'full_name' | 'email'> | null;
 };
 export type AdminPayout = Rows['payout_requests']['Row'] & {
-  citizen?: Pick<Rows['profiles']['Row'], 'full_name' | 'email'> | null;
+  citizen?: Pick<Rows['profiles']['Row'], 'full_name' | 'email' | 'phone'> | null;
   transaction?: Pick<Rows['reward_transactions']['Row'], 'credits' | 'description'> | null;
+};
+export type AdminRewardGrant = Rows['reward_grants']['Row'] & {
+  citizen?: Pick<Rows['profiles']['Row'], 'full_name' | 'email' | 'phone'> | null;
+  officer?: Pick<Rows['officers']['Row'], 'full_name' | 'badge_number'> | null;
+  verification?: Pick<
+    Rows['report_verifications']['Row'],
+    'decision' | 'findings' | 'evidence_note' | 'created_at'
+  > | null;
+  report?: Pick<Rows['reports']['Row'], 'category' | 'description' | 'location_label'> | null;
+  evidence_urls?: string[];
 };
 export type AdminAnnouncement = Rows['announcements']['Row'];
 export type AdminAuditLog = Rows['admin_audit_logs']['Row'] & {

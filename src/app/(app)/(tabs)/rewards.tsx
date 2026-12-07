@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { Dialog, Icon, Portal, TextInput } from 'react-native-paper';
+import { Dialog, Icon, Portal, SegmentedButtons, TextInput } from 'react-native-paper';
 import { router, useFocusEffect } from 'expo-router';
 
 import { AppText } from '@/components/AppText';
@@ -9,10 +9,11 @@ import { EmptyState } from '@/components/EmptyState';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { colors, radius, spacing } from '@/constants/theme';
+import { useAuth } from '@/context/AuthContext';
 import { useSettings } from '@/context/SettingsContext';
 import { useToast } from '@/context/ToastContext';
 import { rewardsService } from '@/services/rewardsService';
-import type { RewardTransaction, RewardWallet } from '@/types';
+import type { PayoutMethod, RewardPayout, RewardTransaction, RewardWallet } from '@/types';
 import { getErrorMessage } from '@/utils/errors';
 import { formatCredits, formatDateTime, formatRwf } from '@/utils/format';
 
@@ -32,25 +33,30 @@ const statusColor: Record<RewardTransaction['status'], string> = {
 };
 
 export default function RewardsScreen() {
+  const { user } = useAuth();
   const { t } = useSettings();
   const { showToast } = useToast();
   const [wallet, setWallet] = useState<RewardWallet | null>(null);
   const [transactions, setTransactions] = useState<RewardTransaction[]>([]);
+  const [payouts, setPayouts] = useState<RewardPayout[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [dialogVisible, setDialogVisible] = useState(false);
   const [creditInput, setCreditInput] = useState('');
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [requesting, setRequesting] = useState(false);
+  const [payoutMethod, setPayoutMethod] = useState<PayoutMethod>('mtn');
+  const [payoutPhone, setPayoutPhone] = useState('');
 
   const load = useCallback(
     async (refresh = false) => {
       if (refresh) {
         setRefreshing(true);
       }
-      const [walletResult, transactionsResult] = await Promise.allSettled([
+      const [walletResult, transactionsResult, payoutsResult] = await Promise.allSettled([
         rewardsService.getWallet(),
         rewardsService.getTransactions(),
+        rewardsService.getPayouts(),
       ]);
       if (walletResult.status === 'fulfilled') {
         setWallet(walletResult.value);
@@ -61,6 +67,11 @@ export default function RewardsScreen() {
         setTransactions(transactionsResult.value);
       } else {
         showToast(getErrorMessage(transactionsResult.reason), 'error');
+      }
+      if (payoutsResult.status === 'fulfilled') {
+        setPayouts(payoutsResult.value);
+      } else {
+        showToast(getErrorMessage(payoutsResult.reason), 'error');
       }
       setLoading(false);
       setRefreshing(false);
@@ -77,6 +88,8 @@ export default function RewardsScreen() {
   const openDialog = () => {
     setCreditInput('');
     setDialogError(null);
+    setPayoutPhone(user?.phone ?? '');
+    setPayoutMethod(wallet?.supportedPayoutMethods[0] ?? 'mtn');
     setDialogVisible(true);
   };
 
@@ -97,12 +110,21 @@ export default function RewardsScreen() {
       setDialogError('You do not have enough available credits.');
       return;
     }
+    if (!payoutPhone.trim()) {
+      setDialogError(t('payoutPhoneRequired'));
+      return;
+    }
+    if (!wallet.supportedPayoutMethods.includes(payoutMethod)) {
+      setDialogError(t('payoutMethodUnavailable'));
+      return;
+    }
     setRequesting(true);
     setDialogError(null);
     try {
-      const result = await rewardsService.requestRedemption(credits);
+      const result = await rewardsService.requestRedemption(credits, payoutMethod, payoutPhone.trim());
       setWallet(result.wallet);
       setTransactions((current) => [result.transaction, ...current]);
+      setPayouts(await rewardsService.getPayouts());
       setDialogVisible(false);
       showToast(t('requestSubmitted'), 'success');
     } catch (caught) {
@@ -115,7 +137,13 @@ export default function RewardsScreen() {
   const canRequest =
     Boolean(wallet) &&
     wallet!.conversionRate !== null &&
-    wallet!.availableCredits >= wallet!.minimumRedemption;
+    wallet!.availableCredits >= wallet!.minimumRedemption &&
+    wallet!.supportedPayoutMethods.length > 0;
+
+  const payoutOptions = (wallet?.supportedPayoutMethods ?? []).map((method) => ({
+    value: method,
+    label: method === 'mtn' ? 'MTN Mobile Money' : 'Airtel Money',
+  }));
 
   return (
     <Screen
@@ -151,6 +179,11 @@ export default function RewardsScreen() {
                 ? `${t('conversionRate')}: 1 credit = ${formatRwf(wallet.conversionRate)}`
                 : t('conversionNotConfigured')}
             </AppText>
+            {wallet?.moneyValueRwf !== null && wallet?.moneyValueRwf !== undefined ? (
+              <AppText variant="small" color="rgba(255,255,255,0.82)">
+                {t('walletValue')}: {formatRwf(wallet.moneyValueRwf)}
+              </AppText>
+            ) : null}
             <AppButton
               tone="accent"
               compact
@@ -178,6 +211,11 @@ export default function RewardsScreen() {
               label={t('pendingCredits')}
               value={formatCredits(wallet?.pendingCredits ?? 0)}
               icon="clock-outline"
+            />
+            <SummaryTile
+              label={t('approvedCredits')}
+              value={formatCredits(wallet?.approvedCredits ?? 0)}
+              icon="check-circle-outline"
             />
             <SummaryTile
               label={t('redeemedCredits')}
@@ -261,6 +299,43 @@ export default function RewardsScreen() {
             />
           )}
 
+          <View style={styles.historyHeader}>
+            <AppText variant="h3">{t('payoutHistory')}</AppText>
+            <AppText variant="small">
+              {payouts.length} {payouts.length === 1 ? 'entry' : 'entries'}
+            </AppText>
+          </View>
+          {payouts.length ? (
+            <View style={styles.transactions}>
+              {payouts.map((payout) => (
+                <View key={payout.id} style={styles.transaction}>
+                  <View style={styles.txIcon}>
+                    <Icon source="bank-transfer-out" size={19} color={colors.secondary} />
+                  </View>
+                  <View style={styles.txCopy}>
+                    <AppText variant="bodyStrong">{formatRwf(payout.amountRwf)}</AppText>
+                    <AppText variant="caption" style={styles.txMeta}>
+                      {payout.method === 'mtn' ? 'MTN Mobile Money' : payout.method === 'airtel' ? 'Airtel Money' : t('paymentMethodNotSet')}
+                      {payout.recipientPhone ? ` · ${payout.recipientPhone}` : ''}
+                    </AppText>
+                    <AppText variant="caption">{formatDateTime(payout.requestedAt)}</AppText>
+                    {payout.decisionNote ? (
+                      <AppText variant="caption" color={colors.danger}>{payout.decisionNote}</AppText>
+                    ) : null}
+                  </View>
+                  <AppText
+                    variant="caption"
+                    color={payout.status === 'paid' ? colors.success : payout.status === 'failed' || payout.status === 'rejected' ? colors.danger : colors.warning}
+                  >
+                    {t(`payoutStatus_${payout.status}`)}
+                  </AppText>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <AppText variant="small">{t('noPayoutHistory')}</AppText>
+          )}
+
           <View style={styles.creditWarning}>
             <Icon source="alert-circle-outline" size={18} color={colors.warning} />
             <AppText variant="small" style={styles.creditWarningText}>
@@ -289,6 +364,35 @@ export default function RewardsScreen() {
               outlineColor={colors.border}
               activeOutlineColor={colors.primary}
             />
+            <AppText variant="small">{t('payoutMethod')}</AppText>
+            {payoutOptions.length ? (
+              <SegmentedButtons
+                value={payoutMethod}
+                onValueChange={(value) => {
+                  if (value === 'mtn' || value === 'airtel') {
+                    setPayoutMethod(value);
+                  }
+                }}
+                buttons={payoutOptions}
+              />
+            ) : (
+              <AppText variant="small" color={colors.danger}>{t('payoutMethodUnavailable')}</AppText>
+            )}
+            <TextInput
+              mode="outlined"
+              label={t('payoutPhone')}
+              value={payoutPhone}
+              onChangeText={(value) => {
+                setPayoutPhone(value);
+                setDialogError(null);
+              }}
+              keyboardType="phone-pad"
+              autoComplete="tel"
+              left={<TextInput.Icon icon="phone-outline" />}
+              outlineColor={colors.border}
+              activeOutlineColor={colors.primary}
+            />
+            <AppText variant="caption">{t('payoutRecipientConfirmation')}</AppText>
             <View style={styles.dialogConversion}>
               <AppText variant="small">
                 {t('availableCreditsLabel')}: {formatCredits(wallet?.availableCredits ?? 0)} · {t('minimumRedemption')}:{' '}
@@ -327,7 +431,7 @@ function SummaryTile({
 }: {
   label: string;
   value: string;
-  icon: 'chart-line' | 'clock-outline' | 'bank-check' | 'calendar-month-outline';
+  icon: 'chart-line' | 'clock-outline' | 'bank-check' | 'calendar-month-outline' | 'check-circle-outline';
 }) {
   return (
     <View style={styles.summaryTile}>

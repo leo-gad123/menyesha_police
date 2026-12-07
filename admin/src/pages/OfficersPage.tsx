@@ -52,10 +52,30 @@ export function OfficersPage() {
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const input: OfficerInput = {
+      fullName: form.fullName.trim(),
+      email: form.email.trim().toLowerCase(),
+      phone: form.phone?.trim() || null,
+      badgeNumber: form.badgeNumber.trim(),
+      rank: form.rank.trim(),
+      stationId: form.stationId.trim(),
+    };
+    const invalidFields = [
+      ...(input.fullName.length < 2 ? [t('name')] : []),
+      ...(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email) ? [t('emailAddress')] : []),
+      ...(input.badgeNumber.length < 2 ? [t('badgeNumber')] : []),
+      ...(input.rank.length < 2 ? [t('rank')] : []),
+      ...(!input.stationId ? [t('assignedStation')] : []),
+    ];
+    if (invalidFields.length) {
+      setError(t('officerFieldsInvalid', { fields: invalidFields.join(', ') }));
+      return;
+    }
+
     setSaving(true);
     setError('');
     try {
-      await inviteOfficer({ ...form, phone: form.phone?.trim() || null });
+      await inviteOfficer(input);
       setForm(emptyForm);
       setShowForm(false);
       await load();
@@ -119,11 +139,11 @@ export function OfficersPage() {
           <h2 className="mb-3 text-sm font-bold">{t('inviteOfficer')}</h2>
           <form onSubmit={(event) => void submit(event)}>
             <div className="form-grid">
-              <Field label={t('name')} value={form.fullName} onChange={(value) => setForm({ ...form, fullName: value })} required />
+              <Field label={t('name')} value={form.fullName} onChange={(value) => setForm({ ...form, fullName: value })} minLength={2} required />
               <Field label={t('emailAddress')} type="email" value={form.email} onChange={(value) => setForm({ ...form, email: value })} required />
               <Field label={t('phone')} value={form.phone ?? ''} onChange={(value) => setForm({ ...form, phone: value })} />
-              <Field label={t('badgeNumber')} value={form.badgeNumber} onChange={(value) => setForm({ ...form, badgeNumber: value })} required />
-              <Field label={t('rank')} value={form.rank} onChange={(value) => setForm({ ...form, rank: value })} required />
+              <Field label={t('badgeNumber')} value={form.badgeNumber} onChange={(value) => setForm({ ...form, badgeNumber: value })} minLength={2} required />
+              <Field label={t('rank')} value={form.rank} onChange={(value) => setForm({ ...form, rank: value })} minLength={2} required />
               <div>
                 <label className="field-label" htmlFor="officer-station">{t('assignedStation')}</label>
                 <select id="officer-station" className="field-select" value={form.stationId} onChange={(event) => setForm({ ...form, stationId: event.target.value })} required>

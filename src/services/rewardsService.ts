@@ -1,6 +1,9 @@
 import type {
   RewardPolicy,
+  RewardPayout,
+  RewardPayoutStatus,
   RewardRedemptionResult,
+  PayoutMethod,
   RewardTransaction,
   RewardTransactionStatus,
   RewardTransactionType,
@@ -20,6 +23,22 @@ function isTransactionStatus(value: string): value is RewardTransactionStatus {
   return ['pending', 'credited', 'redeemed', 'paid', 'rejected'].some(
     (status) => status === value,
   );
+}
+
+function isPayoutStatus(value: string): value is RewardPayoutStatus {
+  return [
+    'pending',
+    'approved',
+    'awaiting_payment',
+    'processing',
+    'paid',
+    'failed',
+    'rejected',
+  ].some((status) => status === value);
+}
+
+function isPayoutMethod(value: string): value is PayoutMethod {
+  return value === 'mtn' || value === 'airtel';
 }
 
 function mapTransaction(row: {
@@ -50,12 +69,14 @@ function mapTransaction(row: {
 function mapPolicy(row: {
   conversion_rate: number | null;
   minimum_redemption: number;
+  supported_payout_methods: string[];
   policy: unknown;
   monthly_processing_note: string;
   updated_at: string;
 }): {
   conversionRate: number | null;
   minimumRedemption: number;
+  supportedPayoutMethods: PayoutMethod[];
   policy: RewardPolicy;
   note: string;
   updatedAt: string;
@@ -81,6 +102,12 @@ function mapPolicy(row: {
       high: readCredits('high'),
       duplicate: readCredits('duplicate'),
     },
+    supportedPayoutMethods: row.supported_payout_methods.map((method) => {
+      if (!isPayoutMethod(method)) {
+        throw new Error(`Supabase returned an unsupported payout method: ${method}`);
+      }
+      return method;
+    }),
     note: row.monthly_processing_note,
     updatedAt: row.updated_at,
   };
@@ -97,6 +124,9 @@ function buildWallet(
     .reduce((total, transaction) => total + transaction.credits, 0);
   const pendingCredits = activeTransactions
     .filter((transaction) => transaction.credits > 0 && transaction.status === 'pending')
+    .reduce((total, transaction) => total + transaction.credits, 0);
+  const approvedCredits = activeTransactions
+    .filter((transaction) => transaction.credits > 0 && ['credited', 'paid'].includes(transaction.status))
     .reduce((total, transaction) => total + transaction.credits, 0);
   const availableCredits = transactions.reduce((total, transaction) => {
     if (transaction.credits > 0 && ['credited', 'paid'].includes(transaction.status)) {
@@ -129,8 +159,11 @@ function buildWallet(
     totalCreditsEarned,
     availableCredits,
     pendingCredits,
+    approvedCredits,
     redeemedCredits,
     monthlyCredits,
+    moneyValueRwf: config.conversionRate === null ? null : availableCredits * config.conversionRate,
+    supportedPayoutMethods: config.supportedPayoutMethods,
     currency: 'RWF',
     conversionRate: config.conversionRate,
     minimumRedemption: config.minimumRedemption,
@@ -143,7 +176,11 @@ function buildWallet(
 async function loadWalletData() {
   const client = getSupabaseClient();
   const [policyResult, transactionsResult] = await Promise.all([
-    client.from('reward_policy').select('*').eq('id', 1).single(),
+    client
+      .from('reward_policy')
+      .select('conversion_rate, minimum_redemption, supported_payout_methods, policy, monthly_processing_note, updated_at')
+      .eq('id', 1)
+      .single(),
     client.from('reward_transactions').select('*').order('created_at', { ascending: false }),
   ]);
   if (policyResult.error) {
@@ -174,13 +211,50 @@ export const rewardsService = {
     return apiCall(async () => (await loadWalletData()).transactions);
   },
 
-  requestRedemption(credits: number): Promise<RewardRedemptionResult> {
+  getPayouts(): Promise<RewardPayout[]> {
+    return apiCall(async () => {
+      const { data, error } = await getSupabaseClient()
+        .from('payout_requests')
+        .select('id, transaction_id, amount_rwf, status, payout_method, recipient_phone, payment_provider, provider_status, requested_at, paid_at, decision_note')
+        .order('requested_at', { ascending: false });
+      if (error) {
+        throw error;
+      }
+      return data.map((row) => {
+        if (!isPayoutStatus(row.status)) {
+          throw new Error(`Supabase returned an unsupported payout status: ${row.status}`);
+        }
+        if (row.payout_method !== null && !isPayoutMethod(row.payout_method)) {
+          throw new Error(`Supabase returned an unsupported payout method: ${row.payout_method}`);
+        }
+        if (row.payment_provider !== null && !isPayoutMethod(row.payment_provider)) {
+          throw new Error(`Supabase returned an unsupported payment provider: ${row.payment_provider}`);
+        }
+        return {
+          id: row.id,
+          transactionId: row.transaction_id,
+          amountRwf: Number(row.amount_rwf),
+          status: row.status,
+          method: row.payout_method,
+          recipientPhone: row.recipient_phone,
+          paymentProvider: row.payment_provider,
+          providerStatus: row.provider_status,
+          requestedAt: row.requested_at,
+          paidAt: row.paid_at,
+          decisionNote: row.decision_note,
+        };
+      });
+    });
+  },
+
+  requestRedemption(credits: number, method: PayoutMethod, phone: string): Promise<RewardRedemptionResult> {
     return apiCall(async () => {
       const client = getSupabaseClient();
-      const { data: transactionData, error } = await client.rpc(
-        'request_reward_redemption',
-        { p_credits: credits },
-      );
+      const { data: transactionData, error } = await client.rpc('request_reward_payout', {
+        p_credits: credits,
+        p_method: method,
+        p_phone: phone,
+      });
       if (error) {
         throw error;
       }

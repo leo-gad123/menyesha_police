@@ -12,18 +12,35 @@ import {
   decidePayout,
   decideReward,
   loadFinanceData,
+  processPayout,
   saveRewardPolicy,
 } from '@/lib/adminService';
 import { errorMessage } from '@/lib/errors';
-import type { AdminPayout, AdminRewardTransaction } from '@/types';
+import type { AdminPayout, AdminRewardGrant, AdminRewardTransaction } from '@/types';
 
 interface FinanceData {
   transactions: AdminRewardTransaction[];
+  grants: AdminRewardGrant[];
   payouts: AdminPayout[];
+  budgetSummary: {
+    monthlyBudgetRwf: number | null;
+    usedRwf: number;
+    remainingRwf: number | null;
+    pendingGrants: number;
+    approvedGrants: number;
+    rejectedGrants: number;
+    pendingPayouts: number;
+    processingPayouts: number;
+    paidPayouts: number;
+    failedPayouts: number;
+  };
   policy: {
     conversion_rate: number | null;
     minimum_redemption: number;
     monthly_credit_limit: number | null;
+    monthly_budget_rwf: number | null;
+    eligibility_criteria: { eligible_priorities: string[] };
+    supported_payout_methods: ('mtn' | 'airtel')[];
     policy: Record<string, number>;
     monthly_processing_note: string;
   };
@@ -36,6 +53,7 @@ export function FinancePage() {
   const [tab, setTab] = useState<'rewards' | 'payouts' | 'history'>('rewards');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const [processingPayoutId, setProcessingPayoutId] = useState('');
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
@@ -54,8 +72,8 @@ export function FinancePage() {
     id: string,
     approved: boolean,
   ) => {
-    if (!approved && !note.trim()) {
-      setError('Enter a decision note before declining a reward or payout.');
+    if (!approved && note.trim().length < 3) {
+      setError('Enter a decision reason of at least 3 characters before declining.');
       return;
     }
     setSaving(true);
@@ -92,6 +110,20 @@ export function FinancePage() {
     }
   };
 
+  const handlePayoutTransfer = async (payoutId: string, action: 'initiate' | 'check') => {
+    setProcessingPayoutId(payoutId);
+    setError('');
+    try {
+      await processPayout(payoutId, action);
+      await load();
+    } catch (reason) {
+      await load();
+      setError(errorMessage(reason));
+    } finally {
+      setProcessingPayoutId('');
+    }
+  };
+
   const updatePolicy = (key: string, value: number | null) => {
     setData((current) => current ? {
       ...current,
@@ -105,13 +137,33 @@ export function FinancePage() {
       ? { ...current, policy: { ...current.policy, monthly_processing_note: value } }
       : current);
   };
+  const updateEligiblePriority = (priority: string, enabled: boolean) => {
+    setData((current) => current ? {
+      ...current,
+      policy: {
+        ...current.policy,
+        eligibility_criteria: {
+          eligible_priorities: enabled
+            ? [...new Set([...current.policy.eligibility_criteria.eligible_priorities, priority])]
+            : current.policy.eligibility_criteria.eligible_priorities.filter((item) => item !== priority),
+        },
+      },
+    } : current);
+  };
+  const updatePayoutMethod = (method: 'mtn' | 'airtel', enabled: boolean) => {
+    setData((current) => current ? {
+      ...current,
+      policy: {
+        ...current.policy,
+        supported_payout_methods: enabled
+          ? [...new Set([...current.policy.supported_payout_methods, method])]
+          : current.policy.supported_payout_methods.filter((item) => item !== method),
+      },
+    } : current);
+  };
 
   const canManage = can('finance.manage');
-  const pendingRewards = data?.transactions.filter((transaction) =>
-    transaction.type === 'report_reward' && transaction.status === 'pending',
-  ) ?? [];
-  const pendingPayouts = data?.payouts.filter((payout) => payout.status === 'pending') ?? [];
-
+  const pendingRewards = data?.grants.filter((grant) => grant.status === 'pending_finance_approval') ?? [];
   return (
     <div>
       <PageHeader
@@ -122,13 +174,19 @@ export function FinancePage() {
       {error ? <PageFeedback error={error} onRetry={() => void load()} /> : null}
       {!data ? <LoadingState /> : (
         <>
+          <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Card className="p-4"><span className="text-muted">{t('pendingGrants')}</span><strong className="mt-1 block text-2xl">{data.budgetSummary.pendingGrants.toLocaleString()}</strong></Card>
+            <Card className="p-4"><span className="text-muted">{t('approvedGrants')}</span><strong className="mt-1 block text-2xl">{data.budgetSummary.approvedGrants.toLocaleString()}</strong></Card>
+            <Card className="p-4"><span className="text-muted">{t('rejectedGrants')}</span><strong className="mt-1 block text-2xl">{data.budgetSummary.rejectedGrants.toLocaleString()}</strong></Card>
+            <Card className="p-4"><span className="text-muted">{t('paidPayouts')}</span><strong className="mt-1 block text-2xl">{data.budgetSummary.paidPayouts.toLocaleString()}</strong></Card>
+          </div>
           <div className="toolbar">
             <div className="toolbar-group">
               <Button variant={tab === 'rewards' ? 'default' : 'secondary'} onClick={() => setTab('rewards')}>
-                {t('verifiedRewardApprovals')} ({pendingRewards.length})
+                {t('verifiedRewardApprovals')} ({data.budgetSummary.pendingGrants})
               </Button>
               <Button variant={tab === 'payouts' ? 'default' : 'secondary'} onClick={() => setTab('payouts')}>
-                {t('payoutRequests')} ({pendingPayouts.length})
+                {t('payoutRequests')} ({data.budgetSummary.pendingPayouts})
               </Button>
               <Button variant={tab === 'history' ? 'default' : 'secondary'} onClick={() => setTab('history')}>
                 {t('transactionHistory')}
@@ -142,17 +200,46 @@ export function FinancePage() {
               {pendingRewards.length ? (
                 <div className="data-table-wrap" style={{ border: 0, borderRadius: 0 }}>
                   <table className="data-table">
-                    <thead><tr><th>{t('citizen')}</th><th>{t('reference')}</th><th>{t('credits')}</th><th>{t('date')}</th><th>{t('decisionReason')}</th><th>{t('actions')}</th></tr></thead>
-                    <tbody>{pendingRewards.map((transaction) => (
-                      <tr key={transaction.id}>
-                        <td>{transaction.citizen?.full_name ?? transaction.citizen?.email ?? transaction.user_id}</td>
-                        <td>{transaction.description}</td>
-                        <td>{transaction.credits.toLocaleString()}</td>
-                        <td>{new Date(transaction.created_at).toLocaleString()}</td>
+                    <thead><tr><th>{t('citizen')}</th><th>{t('reference')}</th><th>{t('verifiedBy')}</th><th>{t('credits')}</th><th>{t('verificationEvidence')}</th><th>{t('date')}</th><th>{t('decisionReason')}</th><th>{t('actions')}</th></tr></thead>
+                    <tbody>{pendingRewards.map((grant) => (
+                      <tr key={grant.id}>
+                        <td>
+                          {grant.citizen?.full_name ?? grant.citizen?.email ?? grant.citizen_id}
+                          {grant.citizen?.phone ? <div className="text-muted">{grant.citizen.phone}</div> : null}
+                        </td>
+                        <td>
+                          <span className="table-primary">{grant.report_reference}</span>
+                          <div>{grant.report ? t(grant.report.category) : '—'}</div>
+                        </td>
+                        <td>{grant.officer?.full_name ?? t('notAvailable')}</td>
+                        <td>
+                          {grant.credits.toLocaleString()}
+                          {grant.amount_rwf !== null ? <div>{Number(grant.amount_rwf).toLocaleString()} RWF</div> : null}
+                        </td>
+                        <td>
+                          {grant.verification ? (
+                            <details>
+                              <summary>{t('viewVerification')}</summary>
+                              <p className="mt-2 text-sm"><strong>{t(grant.verification.decision)}</strong></p>
+                              <p className="text-sm whitespace-pre-wrap">{grant.verification.findings}</p>
+                              {grant.verification.evidence_note ? <p className="text-sm">{grant.verification.evidence_note}</p> : null}
+                              {grant.evidence_urls?.length ? (
+                                <div className="mt-2 flex flex-wrap gap-2">
+                                  {grant.evidence_urls.map((url) => (
+                                    <a key={url} href={url} target="_blank" rel="noreferrer">
+                                      <img src={url} alt={`${grant.report_reference} ${t('evidence')}`} className="h-20 w-20 rounded border object-cover" loading="lazy" />
+                                    </a>
+                                  ))}
+                                </div>
+                              ) : null}
+                            </details>
+                          ) : t('noVerificationRecord')}
+                        </td>
+                        <td>{new Date(grant.created_at).toLocaleString()}</td>
                         <td><Input value={note} onChange={(event) => setNote(event.target.value)} placeholder={t('approvalReasonPlaceholder')} /></td>
                         <td><div className="inline-actions">
-                          <Button size="sm" disabled={!canManage || saving} onClick={() => void handleDecision('reward', transaction.id, true)}>{t('approve')}</Button>
-                          <Button size="sm" variant="destructive" disabled={!canManage || saving || !note.trim()} onClick={() => void handleDecision('reward', transaction.id, false)}>{t('reject')}</Button>
+                          <Button size="sm" disabled={!canManage || saving} onClick={() => void handleDecision('reward', grant.transaction_id, true)}>{t('approve')}</Button>
+                          <Button size="sm" variant="destructive" disabled={!canManage || saving || note.trim().length < 3} onClick={() => void handleDecision('reward', grant.transaction_id, false)}>{t('reject')}</Button>
                         </div></td>
                       </tr>
                     ))}</tbody>
@@ -168,20 +255,42 @@ export function FinancePage() {
               <p className="px-5 py-3 text-xs leading-5 text-amber-800">
                 {t('rewardProcessingDisclaimer')}
               </p>
-              {pendingPayouts.length ? (
+              {data.payouts.length ? (
                 <div className="data-table-wrap" style={{ border: 0, borderRadius: 0 }}>
                   <table className="data-table">
-                    <thead><tr><th>{t('citizen')}</th><th>{t('amountRwf')}</th><th>{t('credits')}</th><th>{t('date')}</th><th>{t('decisionReason')}</th><th>{t('actions')}</th></tr></thead>
-                    <tbody>{pendingPayouts.map((payout) => (
+                    <thead><tr><th>{t('citizen')}</th><th>{t('recipient')}</th><th>{t('amountRwf')}</th><th>{t('credits')}</th><th>{t('status')}</th><th>{t('date')}</th><th>{t('decisionReason')}</th><th>{t('actions')}</th></tr></thead>
+                    <tbody>{data.payouts.map((payout) => (
                       <tr key={payout.id}>
                         <td>{payout.citizen?.full_name ?? payout.citizen?.email ?? payout.user_id}</td>
+                        <td>
+                          {payout.payout_method === 'mtn' ? 'MTN Mobile Money' : payout.payout_method === 'airtel' ? 'Airtel Money' : t('paymentMethodNotSet')}
+                          <div>{payout.recipient_phone ?? '—'}</div>
+                        </td>
                         <td>{Number(payout.amount_rwf).toLocaleString()} RWF</td>
                         <td>{Math.abs(payout.transaction?.credits ?? 0).toLocaleString()}</td>
+                        <td>
+                          <StatusBadge status={payout.status} />
+                          {payout.provider_status ? <div className="text-muted">{payout.provider_status}</div> : null}
+                        </td>
                         <td>{new Date(payout.requested_at).toLocaleString()}</td>
                         <td><Input value={note} onChange={(event) => setNote(event.target.value)} placeholder={t('approvalReasonPlaceholder')} /></td>
                         <td><div className="inline-actions">
-                          <Button size="sm" disabled={!canManage || saving} onClick={() => void handleDecision('payout', payout.id, true)}>{t('approve')}</Button>
-                          <Button size="sm" variant="destructive" disabled={!canManage || saving || !note.trim()} onClick={() => void handleDecision('payout', payout.id, false)}>{t('reject')}</Button>
+                          {payout.status === 'pending' ? (
+                            <>
+                              <Button size="sm" disabled={!canManage || saving} onClick={() => void handleDecision('payout', payout.id, true)}>{t('approve')}</Button>
+                              <Button size="sm" variant="destructive" disabled={!canManage || saving || note.trim().length < 3} onClick={() => void handleDecision('payout', payout.id, false)}>{t('reject')}</Button>
+                            </>
+                          ) : null}
+                          {payout.status === 'awaiting_payment' || payout.status === 'approved' ? (
+                            <Button size="sm" disabled={!canManage || processingPayoutId === payout.id} onClick={() => void handlePayoutTransfer(payout.id, 'initiate')}>
+                              {processingPayoutId === payout.id ? t('processing') : t('initiatePayment')}
+                            </Button>
+                          ) : null}
+                          {payout.status === 'processing' ? (
+                            <Button size="sm" variant="secondary" disabled={!canManage || processingPayoutId === payout.id} onClick={() => void handlePayoutTransfer(payout.id, 'check')}>
+                              {processingPayoutId === payout.id ? t('processing') : t('checkPaymentStatus')}
+                            </Button>
+                          ) : null}
                         </div></td>
                       </tr>
                     ))}</tbody>
@@ -222,10 +331,50 @@ export function FinancePage() {
                 <PolicyNumber label={t('conversionRate')} value={data.policy.conversion_rate} onChange={(value) => updatePolicy('conversion_rate', value)} min="0" step="any" />
                 <PolicyNumber label={t('minimumRedemption')} value={data.policy.minimum_redemption} onChange={(value) => updatePolicy('minimum_redemption', value ?? 1)} min="1" step="1" required />
                 <PolicyNumber label={t('monthlyLimit')} value={data.policy.monthly_credit_limit} onChange={(value) => updatePolicy('monthly_credit_limit', value)} min="1" step="1" />
+                <PolicyNumber label={t('monthlyBudgetRwf')} value={data.policy.monthly_budget_rwf} onChange={(value) => updatePolicy('monthly_budget_rwf', value)} min="0" step="1" />
                 {(['minor', 'important', 'high', 'duplicate'] as const).map((priority) => (
                   <PolicyNumber key={priority} label={`${t('rewardFor')} ${t(priority)} ${t('report').toLowerCase()}`} value={data.policy.policy[priority]} onChange={(value) => updatePolicy(priority, value ?? 0)} min="0" step="1" required />
                 ))}
               </div>
+              <p className="my-3 text-sm">
+                {t('budgetUsed')}: {data.budgetSummary.usedRwf.toLocaleString()} RWF · {t('budgetRemaining')}:{' '}
+                {data.budgetSummary.remainingRwf === null
+                  ? t('noBudgetLimit')
+                  : `${data.budgetSummary.remainingRwf.toLocaleString()} RWF`}
+              </p>
+              <fieldset className="my-4">
+                <legend className="field-label">{t('eligiblePriorities')}</legend>
+                <div className="flex flex-wrap gap-4">
+                  {(['minor', 'important', 'high', 'duplicate'] as const).map((priority) => (
+                    <label key={priority} className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={data.policy.eligibility_criteria.eligible_priorities.includes(priority)}
+                        onChange={(event) => updateEligiblePriority(priority, event.target.checked)}
+                      />
+                      {t(priority)}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <fieldset className="my-4">
+                <legend className="field-label">{t('supportedPayoutMethods')}</legend>
+                <div className="flex flex-wrap gap-4">
+                  {([
+                    ['mtn', 'MTN Mobile Money'],
+                    ['airtel', 'Airtel Money'],
+                  ] as const).map(([method, label]) => (
+                    <label key={method} className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={data.policy.supported_payout_methods.includes(method)}
+                        onChange={(event) => updatePayoutMethod(method, event.target.checked)}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
               <label className="field-label" htmlFor="reward-policy-note">{t('citizenFacingNote')}</label>
               <textarea
                 id="reward-policy-note"

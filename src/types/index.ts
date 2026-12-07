@@ -241,8 +241,11 @@ export interface RewardWallet {
   totalCreditsEarned: number;
   availableCredits: number;
   pendingCredits: number;
+  approvedCredits: number;
   redeemedCredits: number;
   monthlyCredits: number;
+  moneyValueRwf: number | null;
+  supportedPayoutMethods: PayoutMethod[];
   currency: 'RWF';
   conversionRate: number | null;
   minimumRedemption: number;
@@ -258,6 +261,31 @@ export type RewardTransactionType =
   | 'monthly_reward';
 
 export type RewardTransactionStatus = 'pending' | 'credited' | 'redeemed' | 'paid' | 'rejected';
+
+export type PayoutMethod = 'mtn' | 'airtel';
+
+export type RewardPayoutStatus =
+  | 'pending'
+  | 'approved'
+  | 'awaiting_payment'
+  | 'processing'
+  | 'paid'
+  | 'failed'
+  | 'rejected';
+
+export interface RewardPayout {
+  id: string;
+  transactionId: string;
+  amountRwf: number;
+  status: RewardPayoutStatus;
+  method: PayoutMethod | null;
+  recipientPhone: string | null;
+  paymentProvider: PayoutMethod | null;
+  providerStatus: string | null;
+  requestedAt: string;
+  paidAt: string | null;
+  decisionNote: string | null;
+}
 
 export interface RewardTransaction {
   id: string;

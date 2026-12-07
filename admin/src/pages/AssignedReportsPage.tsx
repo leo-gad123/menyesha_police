@@ -12,11 +12,13 @@ import {
   loadAssignedReports,
   loadStation,
   updateAssignedReport,
+  verifyAssignedReport,
 } from '@/lib/adminService';
 import { errorMessage } from '@/lib/errors';
 import type { AdminReport, AdminReportPhoto, AdminStation, AdminTimelineEvent } from '@/types';
 
 type DecisionStatus = 'action_in_progress' | 'resolved';
+type VerificationDecision = 'genuine' | 'false' | 'further_investigation';
 
 export function AssignedReportsPage() {
   const { identity } = useAdminAuth();
@@ -153,6 +155,9 @@ function AssignedReportDetails({
   } | null>(null);
   const [status, setStatus] = useState<DecisionStatus>('action_in_progress');
   const [message, setMessage] = useState('');
+  const [verificationDecision, setVerificationDecision] = useState<VerificationDecision>('genuine');
+  const [verificationFindings, setVerificationFindings] = useState('');
+  const [evidenceNote, setEvidenceNote] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -196,13 +201,42 @@ function AssignedReportDetails({
     }
   };
 
+  const submitVerification = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (verificationFindings.trim().length < 10) {
+      setError(t('verificationFindingsRequired'));
+      return;
+    }
+    setSaving(true);
+    setError('');
+    setSuccess('');
+    try {
+      await verifyAssignedReport({
+        reportId,
+        decision: verificationDecision,
+        findings: verificationFindings.trim(),
+        evidenceNote: evidenceNote.trim() || null,
+      });
+      setSuccess(t('verificationSaved'));
+      setVerificationFindings('');
+      setEvidenceNote('');
+      await loadDetails();
+      onUpdated();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (loading) return <LoadingState />;
   if (!details) {
     return error ? <PageFeedback error={error} onRetry={() => void loadDetails()} /> : null;
   }
 
   const canDecide = details.report.status === 'officer_assigned'
-    || details.report.status === 'action_in_progress';
+    || details.report.status === 'action_in_progress'
+    || details.report.status === 'under_verification';
 
   return (
     <Card className="mt-5 p-5">
@@ -245,6 +279,44 @@ function AssignedReportDetails({
       ) : <p className="text-muted">{t('noHistory')}</p>}
 
       {canDecide ? (
+        <>
+        <form className="mt-6 border-t border-slate-100 pt-4" onSubmit={(event) => void submitVerification(event)}>
+          <h3 className="mb-2 text-sm font-bold">{t('reportVerification')}</h3>
+          <label className="field-label" htmlFor={`verification-decision-${reportId}`}>{t('verificationDecision')}</label>
+          <select
+            id={`verification-decision-${reportId}`}
+            className="field-select"
+            value={verificationDecision}
+            onChange={(event) => setVerificationDecision(event.target.value as VerificationDecision)}
+          >
+            <option value="genuine">{t('genuine')}</option>
+            <option value="false">{t('falseReport')}</option>
+            <option value="further_investigation">{t('furtherInvestigation')}</option>
+          </select>
+          <label className="field-label" htmlFor={`verification-findings-${reportId}`}>{t('verificationFindings')}</label>
+          <textarea
+            id={`verification-findings-${reportId}`}
+            className="field-textarea"
+            minLength={10}
+            maxLength={4000}
+            required
+            value={verificationFindings}
+            onChange={(event) => setVerificationFindings(event.target.value)}
+          />
+          <label className="field-label" htmlFor={`verification-evidence-${reportId}`}>{t('verificationEvidenceNote')}</label>
+          <textarea
+            id={`verification-evidence-${reportId}`}
+            className="field-textarea"
+            maxLength={2000}
+            value={evidenceNote}
+            onChange={(event) => setEvidenceNote(event.target.value)}
+          />
+          <p className="text-muted mt-2">{t('financeGrantControlsNote')}</p>
+          <Button className="mt-3" type="submit" disabled={saving}>
+            {saving ? t('saving') : t('submitVerification')}
+          </Button>
+        </form>
+
         <form className="mt-6 border-t border-slate-100 pt-4" onSubmit={(event) => void submitDecision(event)}>
           <h3 className="mb-2 text-sm font-bold">{t('caseDecision')}</h3>
           <label className="field-label" htmlFor={`decision-status-${reportId}`}>{t('status')}</label>
@@ -271,6 +343,7 @@ function AssignedReportDetails({
             {saving ? t('saving') : t('saveDecision')}
           </Button>
         </form>
+        </>
       ) : null}
     </Card>
   );
