@@ -9,6 +9,7 @@ import {
   MapPinned,
   Settings,
   Shield,
+  UserCircle,
   Users,
   UserRoundCog,
 } from 'lucide-react';
@@ -35,6 +36,8 @@ const navigation = [
   { to: '/announcements', label: 'announcements', icon: BellRing, permissions: ['announcements.manage'] },
   { to: '/settings', label: 'settings', icon: Settings, permissions: ['settings.manage', 'admins.manage'] },
   { to: '/audit', label: 'audit', icon: FileClock, permissions: ['audit.view'] },
+  { to: '/officer/profile', label: 'myProfile', icon: UserCircle, permissions: ['officer.reports.view'] },
+  { to: '/profile', label: 'myProfile', icon: UserCircle, permissions: ['dashboard.view', 'finance.view', 'reports.view', 'analytics.view', 'settings.manage', 'admins.manage'] },
 ];
 
 export function AdminLayout() {

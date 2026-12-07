@@ -344,6 +344,10 @@ export interface AdminDatabase {
         };
         Returns: string;
       };
+      officer_delete_assigned_report: {
+        Args: { p_report_id: string };
+        Returns: undefined;
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

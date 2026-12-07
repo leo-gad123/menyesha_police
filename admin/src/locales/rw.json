@@ -305,5 +305,14 @@
   "stationAddress": "Aderesi",
   "stationPhone": "Telefoni",
   "stationEmail": "Imeyili",
-  "assignedTasksNote": "Hagaragazwa gusa raporo z'ibyabaye zahawe konti yawe y'umupolisi. Inyandiko z'abandi bapolisi zizibizwa n'amategeko ya database."
+  "assignedTasksNote": "Hagaragazwa gusa raporo z'ibyabaye zahawe konti yawe y'umupolisi. Inyandiko z'abandi bapolisi zizibizwa n'amategeko ya database.",
+  "myProfile": "My profile",
+  "myProfileDescription": "Manage your name and profile photo.",
+  "changePhoto": "Change photo",
+  "changePhotoHint": "JPG, PNG or WEBP. Max 5 MB.",
+  "deleteReport": "Delete report",
+  "confirmDeleteReport": "Permanently delete this assigned report? This cannot be undone.",
+  "deleteReportHelp": "Delete false or invalid reports you cannot act on. This is permanent.",
+  "dangerZone": "Danger zone",
+  "deleting": "Deleting..."
 }

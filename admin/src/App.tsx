@@ -16,6 +16,7 @@ const FinancePage = lazy(() => import('@/pages/FinancePage').then((module) => ({
 const LoginPage = lazy(() => import('@/pages/LoginPage').then((module) => ({ default: module.LoginPage })));
 const MapPage = lazy(() => import('@/pages/MapPage').then((module) => ({ default: module.MapPage })));
 const OfficersPage = lazy(() => import('@/pages/OfficersPage').then((module) => ({ default: module.OfficersPage })));
+const ProfilePage = lazy(() => import('@/pages/ProfilePage').then((module) => ({ default: module.ProfilePage })));
 const ReportsPage = lazy(() => import('@/pages/ReportsPage').then((module) => ({ default: module.ReportsPage })));
 const ResetPasswordPage = lazy(() => import('@/pages/ResetPasswordPage').then((module) => ({ default: module.ResetPasswordPage })));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage').then((module) => ({ default: module.SettingsPage })));
@@ -90,6 +91,7 @@ function AdminRoutes() {
             <Route element={<AdminLayout />}>
               <Route element={<RequireOfficer />}>
                 <Route path="officer/reports" element={<AssignedReportsPage />} />
+                <Route path="officer/profile" element={<ProfilePage />} />
               </Route>
               <Route element={<RequireAdminRole />}>
                 <Route index element={<PermissionGate permission="dashboard.view"><DashboardPage /></PermissionGate>} />
@@ -103,6 +105,7 @@ function AdminRoutes() {
                 <Route path="announcements" element={<PermissionGate permission="announcements.manage"><AnnouncementsPage /></PermissionGate>} />
                 <Route path="settings" element={<AnyPermissionGate permissions={['settings.manage', 'admins.manage']}><SettingsPage /></AnyPermissionGate>} />
                 <Route path="audit" element={<PermissionGate permission="audit.view"><AuditPage /></PermissionGate>} />
+                <Route path="profile" element={<ProfilePage />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>

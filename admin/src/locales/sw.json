@@ -305,5 +305,14 @@
   "stationAddress": "Anwani",
   "stationPhone": "Simu",
   "stationEmail": "Barua pepe",
-  "assignedTasksNote": "Ripoti za matukio zilizopewa akaunti yako ya askari pekee ndizo zinazoonyeshwa. Kumbukumbu za maaskari wengine zinazuiwa na sera za hifadhidata."
+  "assignedTasksNote": "Ripoti za matukio zilizopewa akaunti yako ya askari pekee ndizo zinazoonyeshwa. Kumbukumbu za maaskari wengine zinazuiwa na sera za hifadhidata.",
+  "myProfile": "My profile",
+  "myProfileDescription": "Manage your name and profile photo.",
+  "changePhoto": "Change photo",
+  "changePhotoHint": "JPG, PNG or WEBP. Max 5 MB.",
+  "deleteReport": "Delete report",
+  "confirmDeleteReport": "Permanently delete this assigned report? This cannot be undone.",
+  "deleteReportHelp": "Delete false or invalid reports you cannot act on. This is permanent.",
+  "dangerZone": "Danger zone",
+  "deleting": "Deleting..."
 }

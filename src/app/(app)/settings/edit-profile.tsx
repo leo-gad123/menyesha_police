@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { TextInput } from 'react-native-paper';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Icon, TextInput } from 'react-native-paper';
 import { router } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
 
 import { AppText } from '@/components/AppText';
+import { Avatar } from '@/components/Avatar';
 import { AppButton } from '@/components/Buttons';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -14,6 +16,7 @@ import { getDistrictsForProvince, getSectorsForDistrict, PROVINCES } from '@/con
 import { useAuth } from '@/context/AuthContext';
 import { useSettings } from '@/context/SettingsContext';
 import { useToast } from '@/context/ToastContext';
+import { buildPhotoFromUri, persistEvidencePhoto } from '@/services/imageService';
 import { getErrorMessage } from '@/utils/errors';
 import { isValidFullName } from '@/utils/validation';
 
@@ -25,6 +28,7 @@ export default function EditProfileScreen() {
   const [province, setProvince] = useState<string | null>(user?.province ?? null);
   const [district, setDistrict] = useState<string | null>(user?.district ?? null);
   const [sector, setSector] = useState<string | null>(user?.sector ?? null);
+  const [avatarUri, setAvatarUri] = useState<string | null>(user?.avatarUri ?? null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -36,6 +40,31 @@ export default function EditProfileScreen() {
     () => (district ? getSectorsForDistrict(district) : []),
     [district],
   );
+
+  const pickAvatar = async () => {
+    setError(null);
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setError(t('galleryPermissionDenied'));
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.7,
+    });
+    if (result.canceled || !result.assets[0]) return;
+    const asset = result.assets[0];
+    const photo = buildPhotoFromUri(asset.uri, {
+      width: asset.width,
+      height: asset.height,
+      mimeType: asset.mimeType,
+      fileName: asset.fileName ?? undefined,
+    });
+    const persisted = await persistEvidencePhoto(photo);
+    setAvatarUri(persisted.uri);
+  };
 
   const handleSave = async () => {
     setError(null);
@@ -55,6 +84,7 @@ export default function EditProfileScreen() {
         province,
         district,
         sector,
+        avatarUri,
       });
       showToast(t('editProfileSaved'), 'success');
       router.back();
@@ -72,6 +102,22 @@ export default function EditProfileScreen() {
         subtitle={t('profileInformation')}
         showBack
       />
+
+      <View style={styles.avatarRow}>
+        <Pressable onPress={() => void pickAvatar()} accessibilityRole="button" accessibilityLabel={t('changePhoto')}>
+          <Avatar uri={avatarUri} name={fullName || user?.fullName || 'Citizen'} size={88} />
+          <View style={styles.cameraBadge}>
+            <Icon source="camera" size={16} color={colors.white} />
+          </View>
+        </Pressable>
+        <View style={styles.avatarCopy}>
+          <AppText variant="bodyStrong">{t('changePhoto')}</AppText>
+          <AppText variant="small" color={colors.textMuted}>{t('changePhotoHint')}</AppText>
+          <AppButton mode="text" compact onPress={() => void pickAvatar()} icon="image-plus" style={styles.photoBtn}>
+            {t('gallery')}
+          </AppButton>
+        </View>
+      </View>
 
       <View style={styles.card}>
         <AppText variant="caption" style={styles.sectionLabel}>
@@ -173,6 +219,32 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingBottom: spacing.huge,
   },
+  avatarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.lg,
+    backgroundColor: colors.surface,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.xl,
+    marginBottom: spacing.lg,
+  },
+  cameraBadge: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.primary,
+    borderWidth: 3,
+    borderColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarCopy: { flex: 1, gap: 4 },
+  photoBtn: { alignSelf: 'flex-start', marginTop: 2 },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.xl,

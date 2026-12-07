@@ -12,6 +12,7 @@ import type {
 import { AppError, normalizeError } from '@/utils/errors';
 import { normalizePhoneNumber } from '@/utils/format';
 
+import { uploadAvatar } from './profileService';
 import { getSupabaseClient } from './supabase';
 
 async function apiCall<T>(operation: () => Promise<T>): Promise<T> {
@@ -201,13 +202,18 @@ export const authService = {
         throw new AppError('You are not signed in.', { code: 'UNAUTHENTICATED' });
       }
 
+      let avatarUrl = payload.avatarUri;
+      if (avatarUrl && !avatarUrl.startsWith('http://') && !avatarUrl.startsWith('https://')) {
+        avatarUrl = await uploadAvatar(avatarUrl, userData.user.id);
+      }
+
       const updates = {
         ...(payload.fullName !== undefined ? { full_name: payload.fullName } : {}),
         ...(payload.email !== undefined ? { email: payload.email } : {}),
         ...(payload.province !== undefined ? { province: payload.province } : {}),
         ...(payload.district !== undefined ? { district: payload.district } : {}),
         ...(payload.sector !== undefined ? { sector: payload.sector } : {}),
-        ...(payload.avatarUri !== undefined ? { avatar_url: payload.avatarUri } : {}),
+        ...(payload.avatarUri !== undefined ? { avatar_url: avatarUrl ?? null } : {}),
         ...(payload.language !== undefined ? { language: payload.language } : {}),
         ...(payload.profileCompleted !== undefined
           ? { profile_completed: payload.profileCompleted }

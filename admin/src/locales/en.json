@@ -305,5 +305,14 @@
   "stationAddress": "Address",
   "stationPhone": "Phone",
   "stationEmail": "Email",
-  "assignedTasksNote": "Only incident reports assigned to your officer account are shown. Records from other officers are blocked by database policies."
+  "assignedTasksNote": "Only incident reports assigned to your officer account are shown. Records from other officers are blocked by database policies.",
+  "myProfile": "My profile",
+  "myProfileDescription": "Manage your name and profile photo.",
+  "changePhoto": "Change photo",
+  "changePhotoHint": "JPG, PNG or WEBP. Max 5 MB.",
+  "deleteReport": "Delete report",
+  "confirmDeleteReport": "Permanently delete this assigned report? This cannot be undone.",
+  "deleteReportHelp": "Delete false or invalid reports you cannot act on. This is permanent.",
+  "dangerZone": "Danger zone",
+  "deleting": "Deleting..."
 }

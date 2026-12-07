@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
+  deleteAssignedReport,
   loadAssignedReportDetails,
   loadAssignedReports,
   loadStation,
@@ -160,6 +161,7 @@ function AssignedReportDetails({
   const [evidenceNote, setEvidenceNote] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -226,6 +228,20 @@ function AssignedReportDetails({
       setError(errorMessage(reason));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!window.confirm(t('confirmDeleteReport'))) return;
+    setDeleting(true);
+    setError('');
+    try {
+      await deleteAssignedReport(reportId);
+      onUpdated();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -343,6 +359,14 @@ function AssignedReportDetails({
             {saving ? t('saving') : t('saveDecision')}
           </Button>
         </form>
+
+        <div className="mt-6 border-t border-slate-100 pt-4">
+          <h3 className="mb-2 text-sm font-bold text-red-700">{t('dangerZone')}</h3>
+          <p className="text-muted mb-3">{t('deleteReportHelp')}</p>
+          <Button variant="destructive" disabled={deleting} onClick={() => void handleDelete()}>
+            {deleting ? t('deleting') : t('deleteReport')}
+          </Button>
+        </div>
         </>
       ) : null}
     </Card>

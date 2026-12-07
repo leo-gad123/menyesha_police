@@ -307,6 +307,27 @@ export async function updateAssignedReport(input: {
   );
 }
 
+export async function deleteAssignedReport(reportId: string): Promise<void> {
+  await checked(
+    getSupabaseClient().rpc('officer_delete_assigned_report', {
+      p_report_id: reportId,
+    }),
+  );
+}
+
+export async function uploadAdminAvatar(userId: string, file: File): Promise<string> {
+  const client = getSupabaseClient();
+  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+  const path = `${userId}/avatar-${Date.now()}.${ext}`;
+  const { error } = await client.storage.from('avatars').upload(path, file, {
+    contentType: file.type || 'image/jpeg',
+    upsert: true,
+  });
+  if (error) throw new Error(error.message);
+  const { data } = client.storage.from('avatars').getPublicUrl(path);
+  return data.publicUrl;
+}
+
 export async function verifyAssignedReport(input: {
   reportId: string;
   decision: 'genuine' | 'false' | 'further_investigation';
