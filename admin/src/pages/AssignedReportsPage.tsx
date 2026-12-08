@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useAdminAuth } from '@/auth/AdminAuthContext';
+import { EvidenceGallery } from '@/components/EvidenceGallery';
 import { EmptyState, LoadingState, PageFeedback } from '@/components/PageFeedback';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -267,20 +268,7 @@ function AssignedReportDetails({
       </div>
       <p className="whitespace-pre-wrap text-sm text-slate-800">{details.report.description}</p>
       <p className="text-muted mt-3">{details.report.location_label ?? t('noCoordinates')}</p>
-      {details.photos.length ? (
-        <div className="my-4 flex flex-wrap gap-3">
-          {details.photos.map((photo) => (
-            <a key={photo.id} href={photo.signed_url} target="_blank" rel="noreferrer">
-              <img
-                src={photo.signed_url}
-                alt={`${details.report.reference} ${t('evidence')}`}
-                className="h-28 w-28 rounded-lg border border-slate-200 object-cover"
-                loading="lazy"
-              />
-            </a>
-          ))}
-        </div>
-      ) : null}
+      <EvidenceGallery photos={details.photos} />
       <h3 className="mb-2 mt-5 text-sm font-bold">{t('statusHistory')}</h3>
       {details.timeline.length ? (
         <ol className="space-y-3">

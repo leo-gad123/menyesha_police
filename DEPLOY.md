@@ -21,7 +21,7 @@ git commit -m "Add Vercel deployment config"
 git push
 ```
 
-Do **not** commit `.env` files. They are already ignored.
+Do **not** commit `.env` files. They are already ignored
 
 ## 2. Create the citizen project
 

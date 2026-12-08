@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { PageFeedback, LoadingState, EmptyState } from '@/components/PageFeedback';
 import { PageHeader } from '@/components/PageHeader';
+import { EvidenceGallery } from '@/components/EvidenceGallery';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -316,22 +317,7 @@ function ReportReviewDialog({
             <span className="field-label">{t('description')}</span>
             <p className="whitespace-pre-wrap text-sm leading-6 text-slate-700">{report.description}</p>
           </div>
-          {details?.photos.length ? (
-            <div className="mt-4">
-              <span className="field-label">{t('evidence')}</span>
-              <div className="flex flex-wrap gap-3">
-                {details.photos.map((photo) => (
-                  <a key={photo.id} href={photo.signed_url} target="_blank" rel="noreferrer">
-                    <img
-                      className="h-24 w-24 rounded-md border border-slate-200 object-cover"
-                      src={photo.signed_url}
-                      alt={photo.file_name}
-                    />
-                  </a>
-                ))}
-              </div>
-            </div>
-          ) : null}
+          {details ? <EvidenceGallery photos={details.photos} /> : null}
           <div className="mt-4">
             <span className="field-label">{t('statusHistory')}</span>
             {details?.timeline.length ? (
