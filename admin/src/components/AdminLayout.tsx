@@ -23,10 +23,18 @@ import type { DashboardLanguage } from '@/auth/AdminAuthContext';
 import { Button } from '@/components/ui/button';
 import { errorMessage } from '@/lib/errors';
 
-const navigation = [
+import type { AdminRole } from '@/auth/AdminAuthContext';
+
+const navigation: Array<{
+  to: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  permissions: string[];
+  roles?: AdminRole[];
+}> = [
   { to: '/', label: 'overview', icon: LayoutDashboard, permissions: ['dashboard.view'] },
   { to: '/reports', label: 'reports', icon: ClipboardList, permissions: ['reports.view'] },
-  { to: '/officer/reports', label: 'assignedReports', icon: ClipboardList, permissions: ['officer.reports.view'] },
+  { to: '/officer/reports', label: 'assignedReports', icon: ClipboardList, permissions: ['officer.reports.view'], roles: ['police_officer'] },
   { to: '/stations', label: 'stations', icon: Building2, permissions: ['stations.view'] },
   { to: '/officers', label: 'officers', icon: UserRoundCog, permissions: ['officers.view'] },
   { to: '/citizens', label: 'citizens', icon: Users, permissions: ['citizens.view'] },
@@ -36,7 +44,7 @@ const navigation = [
   { to: '/announcements', label: 'announcements', icon: BellRing, permissions: ['announcements.manage'] },
   { to: '/settings', label: 'settings', icon: Settings, permissions: ['settings.manage', 'admins.manage'] },
   { to: '/audit', label: 'audit', icon: FileClock, permissions: ['audit.view'] },
-  { to: '/officer/profile', label: 'myProfile', icon: UserCircle, permissions: ['officer.reports.view'] },
+  { to: '/officer/profile', label: 'myProfile', icon: UserCircle, permissions: ['officer.reports.view'], roles: ['police_officer'] },
   { to: '/profile', label: 'myProfile', icon: UserCircle, permissions: ['dashboard.view', 'finance.view', 'reports.view', 'analytics.view', 'settings.manage', 'admins.manage'] },
 ];
 
@@ -64,7 +72,10 @@ export function AdminLayout() {
     }
   };
 
-  const links = navigation.filter((item) => canAny(item.permissions));
+  const links = navigation.filter((item) => {
+    if (item.roles && (!identity || !item.roles.includes(identity.role))) return false;
+    return canAny(item.permissions);
+  });
   const active = navigation.find((item) => item.to === location.pathname);
   const TitleIcon = active?.icon ?? Shield;
 

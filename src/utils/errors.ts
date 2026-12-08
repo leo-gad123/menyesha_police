@@ -27,6 +27,21 @@ function isErrorLike(error: unknown): error is ErrorLike {
   );
 }
 
+function isNetworkFailure(error: { name?: unknown; code?: unknown; message?: unknown }): boolean {
+  if (error.name === 'AuthRetryableFetchError' || error.code === 'NETWORK') return true;
+  if (error.name !== 'TypeError') return false;
+  const message = typeof error.message === 'string' ? error.message.toLowerCase() : '';
+  // Only treat TypeError as a connectivity failure when it looks like a fetch/network error.
+  // This avoids masking programmer/config errors that also surface as TypeError.
+  return (
+    message.includes('failed to fetch') ||
+    message.includes('network request failed') ||
+    message.includes('networkerror') ||
+    message.includes('load failed') ||
+    message === ''
+  );
+}
+
 export function normalizeError(error: unknown): AppError {
   if (error instanceof AppError) {
     return error;
@@ -37,13 +52,14 @@ export function normalizeError(error: unknown): AppError {
       typeof error === 'object' && error !== null
         ? (error as { code?: unknown; status?: unknown })
         : {};
-    const networkFailure =
-      error.name === 'TypeError' ||
-      error.name === 'AuthRetryableFetchError' ||
-      metadata.code === 'NETWORK';
+    const networkFailure = isNetworkFailure({
+      name: error.name,
+      code: metadata.code,
+      message: error.message,
+    });
     return new AppError(
       networkFailure
-        ? 'Cannot reach the MENYESHA service. Check your internet connection and try again.'
+        ? `Cannot reach the MENYESHA service. Check your internet connection and try again.${error.message ? ` (${error.message})` : ''}`
         : error.message,
       {
         code:
@@ -62,17 +78,22 @@ export function normalizeError(error: unknown): AppError {
   // objects instead of Error instances. Preserve their message so the UI can
   // show something more useful than a generic fallback.
   if (isErrorLike(error) && error.message.trim()) {
-    const networkFailure = error.name === 'TypeError' || error.code === 'NETWORK';
-    return new AppError(error.message.trim(), {
-      code:
-        typeof error.code === 'string'
-          ? error.code
-          : networkFailure
-            ? 'NETWORK'
-            : undefined,
-      status: typeof error.status === 'number' ? error.status : undefined,
-      details: error,
-    });
+    const networkFailure = isNetworkFailure(error);
+    return new AppError(
+      networkFailure
+        ? `Cannot reach the MENYESHA service. Check your internet connection and try again. (${error.message.trim()})`
+        : error.message.trim(),
+      {
+        code:
+          typeof error.code === 'string'
+            ? error.code
+            : networkFailure
+              ? 'NETWORK'
+              : undefined,
+        status: typeof error.status === 'number' ? error.status : undefined,
+        details: error,
+      },
+    );
   }
 
   return new AppError('Something went wrong. Please try again.');

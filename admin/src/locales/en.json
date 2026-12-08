@@ -314,5 +314,14 @@
   "confirmDeleteReport": "Permanently delete this assigned report? This cannot be undone.",
   "deleteReportHelp": "Delete false or invalid reports you cannot act on. This is permanent.",
   "dangerZone": "Danger zone",
-  "deleting": "Deleting..."
+  "deleting": "Deleting...",
+  "citizenDetails": "Citizen details",
+  "viewCitizen": "View citizen",
+  "profileCompleted": "Profile completed",
+  "profileIncomplete": "Profile incomplete",
+  "province": "Province",
+  "createdAt": "Created at",
+  "updatedAt": "Updated at",
+  "close": "Close",
+  "userId": "User ID"
 }
