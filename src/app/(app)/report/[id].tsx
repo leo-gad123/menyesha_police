@@ -275,16 +275,37 @@ export default function ReportDetailScreen() {
             <Icon source="police-badge-outline" size={24} color={colors.primary} />
           </View>
           <View style={styles.stationCopy}>
-            <AppText variant="bodyStrong">{report.station?.name ?? 'Not assigned yet'}</AppText>
-            <AppText variant="small">{report.station?.address ?? t('stationAssignedNote')}</AppText>
-            {report.officerName ? (
-              <AppText variant="small" color={colors.success}>
-                Officer: {report.officerName}
-              </AppText>
-            ) : null}
+            {['verified', 'officer_assigned', 'action_in_progress', 'resolved'].includes(report.status) ? (
+              report.station ? (
+                <>
+                  <AppText variant="bodyStrong">{report.station.name}</AppText>
+                  <AppText variant="small">{report.station.address}</AppText>
+                  {report.officerName ? (
+                    <AppText variant="small" color={colors.success}>
+                      Officer: {report.officerName}
+                    </AppText>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <AppText variant="bodyStrong">{t('assignedStation')}</AppText>
+                  <AppText variant="small">{t('stationAssignedNote')}</AppText>
+                </>
+              )
+            ) : report.status === 'rejected' && report.station ? (
+              <>
+                <AppText variant="bodyStrong">{report.station.name}</AppText>
+                <AppText variant="small">{report.station.address}</AppText>
+              </>
+            ) : (
+              <>
+                <AppText variant="bodyStrong">{t('pendingApproval')}</AppText>
+                <AppText variant="small">{t('stationPendingBody')}</AppText>
+              </>
+            )}
           </View>
         </View>
-        {report.station?.phone ? (
+        {['verified', 'officer_assigned', 'action_in_progress', 'resolved', 'rejected'].includes(report.status) && report.station?.phone ? (
           <AppButton
             mode="outlined"
             compact

@@ -20,12 +20,12 @@ export interface StatusMeta {
 export const STATUS_META: Record<ReportStatus, StatusMeta> = {
   submitted: {
     key: 'submitted',
-    label: 'Submitted',
-    labelRw: 'Byatanzwe',
-    shortLabel: 'Submitted',
-    color: '#0878C9',
-    background: '#E4F1FB',
-    icon: 'cloud-upload-outline',
+    label: 'Pending approval',
+    labelRw: 'Bitegereje kwemezwa',
+    shortLabel: 'Pending',
+    color: '#B7791F',
+    background: '#FFF3D6',
+    icon: 'clock-outline',
     step: 0,
     terminal: false,
   },

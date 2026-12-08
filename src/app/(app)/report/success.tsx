@@ -80,14 +80,15 @@ export default function ReportSuccessScreen() {
           <View style={styles.divider} />
           <View style={styles.stationRow}>
             <View style={styles.stationIcon}>
-              <Icon source="police-badge-outline" size={20} color={colors.primary} />
+              <Icon source="clock-outline" size={20} color={colors.warning} />
             </View>
             <View style={styles.stationCopy}>
               <AppText variant="caption" style={styles.stationLabel}>
-                {t('assignedStation')}
+                {t('status')}
               </AppText>
-              <AppText variant="bodyStrong">
-                {report?.station?.name ?? 'Routing to the nearest police station…'}
+              <AppText variant="bodyStrong">{t('pendingApproval')}</AppText>
+              <AppText variant="small" color={colors.textMuted}>
+                {t('stationPendingBody')}
               </AppText>
             </View>
           </View>

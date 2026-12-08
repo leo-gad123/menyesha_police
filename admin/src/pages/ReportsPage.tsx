@@ -36,6 +36,12 @@ const statuses: ReportStatus[] = [
   'resolved',
   'rejected',
 ];
+
+const approvalStatuses = new Set<ReportStatus>([
+  'submitted',
+  'received',
+  'under_verification',
+]);
 const categories: ReportCategory[] = [
   'theft',
   'robbery',
@@ -242,6 +248,14 @@ function ReportReviewDialog({
       setError(t('confirmReject'));
       return;
     }
+    if ((status === 'verified' || status === 'officer_assigned' || status === 'action_in_progress') && !stationId) {
+      setError(t('selectStation'));
+      return;
+    }
+    if (status === 'officer_assigned' && !officerId) {
+      setError(t('assignOfficer'));
+      return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -262,6 +276,7 @@ function ReportReviewDialog({
   };
 
   const eligibleOfficers = officers.filter((officer) => !stationId || officer.station_id === stationId);
+  const canApprove = approvalStatuses.has(report.status);
 
   return (
     <div className="report-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
@@ -370,6 +385,20 @@ function ReportReviewDialog({
             <textarea id="police-message" className="field-textarea" value={message} onChange={(event) => setMessage(event.target.value)} />
             <div className="inline-actions mt-4 justify-end">
               <Button type="button" variant="secondary" onClick={onClose}>{t('cancel')}</Button>
+              {canApprove ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={saving}
+                  onClick={() => {
+                    const nextStatus: ReportStatus = officerId ? 'officer_assigned' : 'verified';
+                    setStatus(nextStatus);
+                    setMessage((current) => current || t('approvalMessageDefault'));
+                  }}
+                >
+                  {t('approveReport')}
+                </Button>
+              ) : null}
               <Button type="submit" disabled={saving}>{saving ? t('saving') : t('saveDecision')}</Button>
             </div>
           </form>
