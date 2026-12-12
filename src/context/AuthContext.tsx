@@ -9,6 +9,7 @@ import {
 } from 'react';
 
 import { authService } from '@/services/authService';
+import { unregisterCurrentDeviceTokenAsync } from '@/services/pushNotifications';
 import { getSupabaseClient, isSupabaseConfigured } from '@/services/supabase';
 import { removeKey, getJson, setJson, storageKeys } from '@/services/storage';
 import type {
@@ -147,6 +148,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [persistUser]);
 
   const logout = useCallback(async () => {
+    // Remove this device's token while the session is still valid so the
+    // signed-out device stops receiving the previous account's alerts.
+    try {
+      await unregisterCurrentDeviceTokenAsync();
+    } catch (error) {
+      console.warn('Unable to unregister the push token during sign out:', error);
+    }
     await authService.logout();
     await clearSession();
   }, [clearSession]);

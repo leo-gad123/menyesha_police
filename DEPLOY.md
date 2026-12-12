@@ -71,3 +71,51 @@ Replace the example origins with your real Vercel URLs:
   and clear the build cache.
 - Only the Supabase **publishable/anon** key belongs in either frontend. Never
   put a service-role key in Vercel frontend env vars.
+
+## Push notifications for announcements
+
+When a police administrator publishes an announcement, the admin dashboard
+calls the `send-announcement-push` Edge Function. The function reads the
+notification rows created by the database trigger and delivers them through the
+Expo push service to every registered device in the announcement's audience.
+
+1. Apply the new migration when you deploy the repo:
+
+   ```powershell
+   npx supabase db push
+   ```
+
+2. Link the mobile app to an EAS project once. This writes
+   `expo.extra.eas.projectId` into `app.json`:
+
+   ```powershell
+   npx eas init
+   ```
+
+   If you prefer not to write it into `app.json`, set
+   `EXPO_PUBLIC_EAS_PROJECT_ID` in the citizen app environment instead.
+
+3. Deploy the push Edge Function:
+
+   ```powershell
+   npx supabase functions deploy send-announcement-push
+   ```
+
+   Like the other Edge Functions, this one checks `ADMIN_DASHBOARD_ORIGINS`, so
+   make sure it includes the deployed admin dashboard origin.
+
+4. Remote push notifications do **not** work inside Expo Go on Android (SDK 53
+   and later). Build an installable preview APK to test on a real device:
+
+   ```powershell
+   npx eas build --profile preview --platform android
+   ```
+
+   Configure push credentials when EAS prompts for them (`eas credentials`), and
+   rebuild after changing the notification icon or channel.
+
+5. Install the build, sign in as a citizen, allow notifications, then publish an
+   announcement from the admin dashboard. The announcement appears as a system
+   notification even when the app is closed. Tapping it opens the in-app
+   notifications list.
+

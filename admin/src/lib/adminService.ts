@@ -750,6 +750,18 @@ export async function publishAnnouncement(id: string, published: boolean): Promi
       p_publish: published,
     }),
   );
+  if (!published) {
+    return;
+  }
+  try {
+    // The database trigger has already created the in-app notifications by now;
+    // this delivers the same copy as a device push notification.
+    await invokeAdminFunction('send-announcement-push', { announcementId: id });
+  } catch (error) {
+    // Publishing succeeded, so do not fail the action the administrator took.
+    // Surface the problem in the console for operators to investigate.
+    console.warn('Announcement published, but device push notifications failed:', error);
+  }
 }
 
 export async function loadRolePermissions(): Promise<AdminRolePermission[]> {

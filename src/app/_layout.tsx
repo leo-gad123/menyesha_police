@@ -13,6 +13,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFonts } from 'expo-font';
 
+import { PushNotificationManager } from '@/components/PushNotificationManager';
 import { colors, paperTheme } from '@/constants/theme';
 import { AuthProvider } from '@/context/AuthContext';
 import { NetworkProvider } from '@/context/NetworkContext';
@@ -41,6 +42,7 @@ export default function RootLayout() {
           <ToastProvider>
             <SettingsProvider>
               <AuthProvider>
+                <PushNotificationManager />
                 <NetworkProvider>
                   <StatusBar style="dark" />
                   <Stack

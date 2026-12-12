@@ -92,26 +92,25 @@ export const notificationsService = {
 
   registerPushToken(token: string): Promise<void> {
     return apiCall(async () => {
-      const client = getSupabaseClient();
-      const { data, error: authError } = await client.auth.getUser();
-      if (authError) {
-        throw authError;
-      }
-      if (!data.user) {
-        throw new Error('You must be signed in to register push notifications.');
-      }
       const platform =
         Platform.OS === 'ios' || Platform.OS === 'android' || Platform.OS === 'web'
           ? Platform.OS
           : 'unknown';
-      const { error } = await client.from('push_tokens').upsert(
-        {
-          user_id: data.user.id,
-          token,
-          platform,
-        },
-        { onConflict: 'user_id,token' },
-      );
+      const { error } = await getSupabaseClient().rpc('register_push_token', {
+        p_token: token,
+        p_platform: platform,
+      });
+      if (error) {
+        throw error;
+      }
+    });
+  },
+
+  unregisterPushToken(token: string): Promise<void> {
+    return apiCall(async () => {
+      const { error } = await getSupabaseClient().rpc('unregister_push_token', {
+        p_token: token,
+      });
       if (error) {
         throw error;
       }

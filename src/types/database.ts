@@ -223,6 +223,14 @@ export interface Database {
         Args: { p_credits: number; p_method: 'mtn' | 'airtel'; p_phone: string };
         Returns: Json;
       };
+      register_push_token: {
+        Args: { p_token: string; p_platform: string };
+        Returns: undefined;
+      };
+      unregister_push_token: {
+        Args: { p_token: string };
+        Returns: undefined;
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
