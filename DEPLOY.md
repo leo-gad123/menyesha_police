@@ -59,10 +59,44 @@ Replace the example origins with your real Vercel URLs:
   `https://<admin-project>.vercel.app/reset-password` (and the same path on your
   production domain, if you add one).
 - Set the Edge Function secret `ADMIN_DASHBOARD_ORIGINS` to the admin origin,
-  for example `https://<admin-project>.vercel.app`. No trailing slash. Use a
-  comma-separated list if you also have a staging URL.
-- If you invite officers, make sure `ADMIN_DASHBOARD_ORIGIN` or
-  `ADMIN_DASHBOARD_ORIGINS` matches exactly what the admin project uses.
+  for example `https://<admin-project>.vercel.app`. Use a comma-separated list
+  if you also have a staging URL. A trailing slash is tolerated, but the
+  scheme and host must match the browser origin.
+- Set `ADMIN_DASHBOARD_ORIGIN` to the primary dashboard origin as well, because
+  it is used for invitation and password-recovery redirects.
+- Deploy all Edge Functions to the project referenced by `admin/.env`:
+
+  ```powershell
+  npm run functions:deploy
+  ```
+
+  The script always passes the project ref explicitly. `supabase/.temp` in this
+  repository points at an unrelated Supabase project, so a plain
+  `npx supabase functions deploy admin-invite` can succeed while deploying to
+  the wrong project — the dashboard then still reports that the function is
+  missing.
+
+## Troubleshooting the admin dashboard
+
+`Could not reach the "…" Edge Function` means the browser request failed before
+receiving an HTTP response, which happens in two cases:
+
+- The function does not exist on the project in `admin/.env` — requests get a
+  404 during the CORS preflight. Deploy with `npm run functions:deploy`.
+- The function exists, but `ADMIN_DASHBOARD_ORIGINS` does not contain the exact
+  dashboard origin — the preflight is blocked by CORS.
+
+Check the deployed function and its CORS headers without a browser:
+
+```powershell
+curl.exe -i -X OPTIONS "https://<project-ref>.supabase.co/functions/v1/admin-invite" `
+  -H "Origin: https://<admin-project>.vercel.app" `
+  -H "Access-Control-Request-Method: POST"
+```
+
+A working function returns `200` and
+`Access-Control-Allow-Origin: https://<admin-project>.vercel.app`. Secret
+changes take effect immediately; no redeploy is needed.
 
 ## Notes
 
@@ -79,11 +113,15 @@ calls the `send-announcement-push` Edge Function. The function reads the
 notification rows created by the database trigger and delivers them through the
 Expo push service to every registered device in the announcement's audience.
 
-1. Apply the new migration when you deploy the repo:
+1. Link the CLI to the project in `admin/.env` once, then apply the new
+   migrations when you deploy the repo:
 
    ```powershell
+   npx supabase link --project-ref <project-ref>
    npx supabase db push
    ```
+
+   `supabase/config.toml` records the same project id for local tooling.
 
 2. Link the mobile app to an EAS project once. This writes
    `expo.extra.eas.projectId` into `app.json`:
@@ -95,10 +133,11 @@ Expo push service to every registered device in the announcement's audience.
    If you prefer not to write it into `app.json`, set
    `EXPO_PUBLIC_EAS_PROJECT_ID` in the citizen app environment instead.
 
-3. Deploy the push Edge Function:
+3. Deploy the Edge Functions (this deploys every function to the project in
+   `admin/.env`):
 
    ```powershell
-   npx supabase functions deploy send-announcement-push
+   npm run functions:deploy
    ```
 
    Like the other Edge Functions, this one checks `ADMIN_DASHBOARD_ORIGINS`, so
@@ -118,4 +157,9 @@ Expo push service to every registered device in the announcement's audience.
    announcement from the admin dashboard. The announcement appears as a system
    notification even when the app is closed. Tapping it opens the in-app
    notifications list.
+
+## Desktop installer
+
+See [DESKTOP.md](DESKTOP.md) for building a Windows `.exe` setup wizard with
+Electron.
 

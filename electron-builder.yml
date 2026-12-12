@@ -1,0 +1,39 @@
+appId: rw.gov.police.menyesha
+productName: MENYESHA SYSTEM
+artifactName: MENYESHA-SYSTEM-Setup-${version}.${ext}
+copyright: Copyright © 2026 Rwanda National Police
+
+directories:
+  output: desktop-release
+
+files:
+  - electron/**/*
+  - dist/**/*
+  - assets/icon.png
+  - package.json
+  - "!**/*.map"
+  - "!node_modules/**/*"
+
+extraMetadata:
+  main: electron/main.cjs
+
+asar: true
+npmRebuild: false
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: assets/icon.png
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: MENYESHA SYSTEM
+  uninstallDisplayName: MENYESHA SYSTEM
+  deleteAppDataOnUninstall: false

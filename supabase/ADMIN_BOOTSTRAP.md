@@ -31,7 +31,7 @@ $bootstrap$;
 
 4. Configure `admin/.env` from `admin/.env.example` with the shared project URL and publishable key, then run `npm run admin:dev`.
 5. Add the dashboard's `/reset-password` URL to Supabase Authentication's allowed redirect URLs so invitation and recovery links can return to the dashboard.
-6. Deploy the `admin-invite`, `admin-create-officer`, `admin-manage-membership`, `admin-set-account-status`, and `admin-delete-citizen` Edge Functions. Set `ADMIN_DASHBOARD_ORIGIN` to the primary dashboard origin. If the dashboard has multiple allowed origins, set `ADMIN_DASHBOARD_ORIGINS` to a comma-separated list of exact origins (for example, production and staging). These values must match the browser origins without a trailing slash.
+6. Deploy all Edge Functions to the project in `admin/.env` with `npm run functions:deploy`. Set the `ADMIN_DASHBOARD_ORIGIN` secret to the primary dashboard origin and `ADMIN_DASHBOARD_ORIGINS` to a comma-separated list of every allowed origin (for example, production and local development). The values may contain a trailing slash, but the scheme and host must match the browser origin. Secrets apply immediately, without redeploying the functions.
 7. To onboard officers and administrators, use the corresponding invitation forms in the dashboard. Supabase Auth sends a secure email link; each invitee sets their own password. Their role or officer profile is assigned server-side, and officers can view and update only cases assigned to them.
 
 The browser dashboard uses only the Supabase publishable key; RLS, SQL permission checks, and Edge Functions enforce administrative access.

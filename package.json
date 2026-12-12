@@ -1,6 +1,8 @@
 {
   "name": "menyesha-system",
   "version": "1.0.0",
+  "description": "MENYESHA SYSTEM citizen app for Rwanda National Police",
+  "author": "Rwanda National Police",
   "main": "expo-router/entry",
   "private": true,
   "scripts": {
@@ -16,7 +18,11 @@
     "admin:lint": "eslint admin/src",
     "admin:build": "vite build --config admin/vite.config.ts",
     "admin:preview": "vite preview --config admin/vite.config.ts",
-    "admin:typecheck": "tsc -p admin/tsconfig.json --noEmit"
+    "admin:typecheck": "tsc -p admin/tsconfig.json --noEmit",
+    "functions:deploy": "node scripts/deploy-edge-functions.mjs",
+    "desktop:dev": "npm run web:build && electron electron/main.cjs",
+    "desktop:unpacked": "npm run web:build && electron-builder --win --dir",
+    "desktop:package": "npm run web:build && electron-builder --win nsis"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
@@ -86,6 +92,8 @@
     "@types/react": "~19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
     "tailwindcss": "^4.3.5",

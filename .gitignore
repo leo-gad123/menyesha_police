@@ -2,6 +2,7 @@ node_modules/
 .expo/
 dist/
 web-build/
+desktop-release/
 admin/dist/
 expo-env.d.ts
 
@@ -29,6 +30,7 @@ yarn-error.log*
 
 .metro-health-check*
 /.supabase/
+supabase/.temp/
 
 /ios
 /android

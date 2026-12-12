@@ -51,6 +51,14 @@ async function checkedOne<T>(
   return data;
 }
 
+function dashboardOrigin(): string {
+  return typeof window === 'undefined' ? 'the dashboard origin' : window.location.origin;
+}
+
+function deploymentHint(name: string): string {
+  return `deploy it with "npm run functions:deploy", or "npx supabase functions deploy ${name} --remote=<project-ref>", and make sure the ADMIN_DASHBOARD_ORIGINS Edge Function secret contains ${dashboardOrigin()}`;
+}
+
 /**
  * Edge Function failures arrive as `FunctionsHttpError` whose default message is
  * only "Edge Function returned a non-2xx status code". The useful message is in
@@ -62,9 +70,6 @@ async function functionErrorMessage(name: string, error: unknown): Promise<strin
     message?: string;
     context?: unknown;
   };
-  if (candidate?.name === 'FunctionsFetchError') {
-    return `Could not reach the "${name}" Edge Function. Deploy it with "supabase functions deploy ${name}" and add ${window.location.origin} to ADMIN_DASHBOARD_ORIGINS.`;
-  }
   const context = candidate?.context;
   if (context instanceof Response) {
     try {
@@ -74,6 +79,9 @@ async function functionErrorMessage(name: string, error: unknown): Promise<strin
           const parsed: unknown = JSON.parse(text);
           if (parsed && typeof parsed === 'object') {
             const record = parsed as Record<string, unknown>;
+            if (record.code === 'NOT_FOUND') {
+              return `The "${name}" Edge Function is not deployed to the Supabase project in admin/.env — ${deploymentHint(name)}.`;
+            }
             const serverMessage = record.error ?? record.message;
             if (typeof serverMessage === 'string' && serverMessage.trim()) {
               return serverMessage;
@@ -86,6 +94,11 @@ async function functionErrorMessage(name: string, error: unknown): Promise<strin
     } catch {
       // Fall back to the SDK message below.
     }
+  }
+  if (candidate?.name === 'FunctionsFetchError') {
+    // A failed CORS preflight also surfaces as a fetch error, so this hint has
+    // to cover both "not deployed" and "origin not allowed".
+    return `Could not reach the "${name}" Edge Function from ${dashboardOrigin()} — ${deploymentHint(name)}.`;
   }
   return candidate?.message ?? `The "${name}" Edge Function failed.`;
 }

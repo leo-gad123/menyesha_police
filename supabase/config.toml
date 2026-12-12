@@ -1,0 +1,26 @@
+# Supabase project used by the citizen app, the admin dashboard and the
+# migrations in this repository.
+project_id = "ijlusdwyzwuvbotltwgj"
+
+# Every function requires a signed-in Supabase user; the functions themselves
+# check the administrator membership and permission with SQL.
+[functions.admin-invite]
+verify_jwt = true
+
+[functions.admin-create-officer]
+verify_jwt = true
+
+[functions.admin-manage-membership]
+verify_jwt = true
+
+[functions.admin-set-account-status]
+verify_jwt = true
+
+[functions.admin-delete-citizen]
+verify_jwt = true
+
+[functions.finance-process-payout]
+verify_jwt = true
+
+[functions.send-announcement-push]
+verify_jwt = true

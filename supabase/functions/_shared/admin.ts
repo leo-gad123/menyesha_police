@@ -2,31 +2,54 @@ import { createClient, type SupabaseClient, type User } from 'npm:@supabase/supa
 
 const DEFAULT_DASHBOARD_ORIGIN = 'http://localhost:5173';
 
+/**
+ * Secrets are frequently pasted with a trailing slash or a path. Browsers send
+ * the bare origin in the `Origin` header, so normalise every configured value
+ * before comparing.
+ */
+function normalizeOrigin(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
+    return url.origin;
+  } catch {
+    return '';
+  }
+}
+
 function getAllowedDashboardOrigins(): string[] {
   const configuredOrigins = [
     Deno.env.get('ADMIN_DASHBOARD_ORIGIN') ?? DEFAULT_DASHBOARD_ORIGIN,
     ...(Deno.env.get('ADMIN_DASHBOARD_ORIGINS') ?? '').split(','),
   ];
-  return [...new Set(configuredOrigins.map((origin) => origin.trim()).filter(Boolean))];
+  return [...new Set(configuredOrigins.map(normalizeOrigin).filter(Boolean))];
 }
 
 export function corsHeadersForRequest(request: Request): Record<string, string> {
   const allowedOrigins = getAllowedDashboardOrigins();
-  const requestOrigin = request.headers.get('Origin');
-  return {
-    'Access-Control-Allow-Origin':
-      requestOrigin && allowedOrigins.includes(requestOrigin)
-        ? requestOrigin
-        : allowedOrigins[0] ?? DEFAULT_DASHBOARD_ORIGIN,
+  const requestOrigin = normalizeOrigin(request.headers.get('Origin') ?? '');
+  const headers: Record<string, string> = {
     'Vary': 'Origin',
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
   };
+  if (requestOrigin && allowedOrigins.includes(requestOrigin)) {
+    headers['Access-Control-Allow-Origin'] = requestOrigin;
+  } else if (requestOrigin) {
+    // No CORS header means the browser blocks the response, which is the
+    // intended result. Log it so the Edge Function logs show the mismatch.
+    console.warn(
+      `Blocked dashboard origin "${requestOrigin}". Allowed origins: ${allowedOrigins.join(', ') || '(none)'}.`,
+    );
+  }
+  return headers;
 }
 
 export function getAdminDashboardRedirectUrl(): string {
   const origin =
-    Deno.env.get('ADMIN_DASHBOARD_ORIGIN')?.trim() ||
+    normalizeOrigin(Deno.env.get('ADMIN_DASHBOARD_ORIGIN') ?? '') ||
     getAllowedDashboardOrigins()[0] ||
     DEFAULT_DASHBOARD_ORIGIN;
   return new URL('/reset-password', origin).toString();
