@@ -45,7 +45,29 @@ Deno.serve(async (request) => {
     redirectTo: getAdminDashboardRedirectUrl(),
   });
   if (inviteError) {
-    return respond({ error: inviteError.message }, 400);
+    const message = inviteError.message ?? '';
+    if (/already (been )?(registered|exists)|already registered/i.test(message)) {
+      return respond({ error: `A user account with the email ${email} already exists.` }, 409);
+    }
+    if (/rate limit/i.test(message)) {
+      return respond(
+        {
+          error:
+            'The Supabase email rate limit was reached while sending the invitation. Configure a custom SMTP provider in Supabase Auth or wait before retrying.',
+        },
+        429,
+      );
+    }
+    if (/error sending (?:invite|invitation) email|failed to send.*email|smtp/i.test(message)) {
+      return respond(
+        {
+          error:
+            'Supabase could not send the invitation email. Check the SMTP provider and verified sender in Supabase Auth, then retry.',
+        },
+        502,
+      );
+    }
+    return respond({ error: message || 'The invitation email could not be sent.' }, 400);
   }
   if (!invited.user) {
     return respond({ error: 'Invitation did not return a user record.' }, 502);

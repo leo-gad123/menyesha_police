@@ -98,6 +98,13 @@ A working function returns `200` and
 `Access-Control-Allow-Origin: https://<admin-project>.vercel.app`. Secret
 changes take effect immediately; no redeploy is needed.
 
+If inviting an administrator or officer reports `Error sending invite email`,
+check **Authentication → SMTP Settings** in the Supabase project. Configure a
+working SMTP provider and verify its sender address; Supabase's default email
+service is rate-limited and is not intended for production delivery. After
+updating the provider, retry the invitation. If the message says the email
+rate limit was reached, wait before retrying or configure custom SMTP.
+
 ## Notes
 
 - Vercel uses Node 22 because `package.json` declares `"node": ">=22.12.0"`.
